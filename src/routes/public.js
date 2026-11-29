@@ -571,8 +571,16 @@ function metaCommander(req, games) {
   const days = [30, 90, 365].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
   const mp = require('../community').metaPrice(days);
   const eur = c => money(c);
-  const row = (x, i) => html`<a class="rrow mprow" href="${x.href}"><span class="r-date">${i + 1}</span><span class="r-name"><b>${x.deck || 'Sin nombre'}</b><small class="muted">${x.name} · ${x.event}</small></span>
-    <span class="r-win">${x.champion ? html`${TR} campeón` : `${x.pods} ${x.pods === 1 ? 'mesa ganada' : 'mesas ganadas'}`}</span><span class="r-pl"><b>${eur(x.v)}</b></span></a>`;
+  // Filas como las del meta de Cyberpunk: puesto, carta del comandante, mazo y jugador, precio (barra respecto al más caro) y resultado
+  const P = require('../pricedb');
+  const top = Math.max(1, mp.max ? mp.max.v : 1);
+  const card = deck => { const n = String(deck || '').split(/\s+\+\s+/)[0]; const r = n ? P.lookup(n) : null; return r ? (r.img || r.art) : null; };
+  const row = (x, i) => { const img = card(x.deck); return html`<div class="mrow cmrow">
+      <span class="m-pos">${i + 1}</span>
+      <a class="m-img ${img ? '' : 'noimg'}" href="${x.href}" aria-hidden="true" tabindex="-1">${img ? html`<img src="${img}" alt="" loading="lazy" onerror="this.parentNode.classList.add('noimg');this.remove()">` : ''}</a>
+      <div class="m-name"><a href="${x.href}">${x.deck || 'Sin nombre'}</a><small>${x.name} · ${x.event}</small></div>
+      <div class="m-bar"><span style="width:${Math.max(4, Math.round(x.v * 100 / top))}%"></span><b>${eur(x.v)}</b><small>el mazo</small></div>
+      <div class="m-top">${x.champion ? html`<b class="pos">${TR}</b><small>campeón</small>` : html`<b>${x.pods}</b><small>${x.pods === 1 ? 'mesa ganada' : 'mesas ganadas'}</small>`}</div></div>`; };
   const share = h => (h.n ? Math.round(h.w * 100 / h.n) / 100 : 0);
   return String(publicPage('Precio del meta', html`
     <h1>Meta de la tienda</h1>
@@ -584,8 +592,8 @@ function metaCommander(req, games) {
         <div><b>${mp.winAvg != null ? eur(mp.winAvg) : '—'}</b><span>media de los que ganan mesa</span></div><div><b>${mp.decks}</b><span>mazos validados</span></div></div>
       <div class="mpcmp"><div><small>El más barato</small><b>${eur(mp.min.v)}</b><span>${mp.min.deck || ''} · ${mp.min.name}</span></div><div><small>El más caro</small><b>${eur(mp.max.v)}</b><span>${mp.max.deck || ''} · ${mp.max.name}</span></div></div>
       ${mp.halves.cheap.n && mp.halves.dear.n ? html`<p class="mpnote">¿Gana más quien gasta más? Los mazos de hasta <b>${eur(mp.halves.cut)}</b> ganan <b>${String(share(mp.halves.cheap)).replace('.', ',')}</b> mesas por jugador; los más caros, <b>${String(share(mp.halves.dear)).replace('.', ',')}</b>.</p>` : ''}
-      ${mp.cheapWinners.length ? html`<section><h2 class="sec">Los ganadores más baratos</h2><div class="results">${mp.cheapWinners.map(row)}</div></section>` : ''}
-      ${mp.champions.length ? html`<section><h2 class="sec">Mazos campeones</h2><div class="results">${mp.champions.map(row)}</div></section>` : ''}
+      ${mp.cheapWinners.length ? html`<section><h2 class="sec">Los ganadores más baratos</h2><div class="mlist">${mp.cheapWinners.map(row)}</div></section>` : ''}
+      ${mp.champions.length ? html`<section><h2 class="sec">Mazos campeones</h2><div class="mlist">${mp.champions.map(row)}</div></section>` : ''}
       ${mp.byBracket.length ? html`<section><h2 class="sec">Por bracket</h2><div class="ptiles">${mp.byBracket.map(b => html`<div><b>${eur(b.avg)}</b><span>bracket ${b.b === 2 ? '1-2' : b.b} · ${b.n} mazos</span></div>`)}</div></section>` : ''}
       <p class="small muted">Precio de cada carta: su impresión más barata en Cardmarket, sin tierras básicas. Solo mazos validados en torneos públicos de la tienda.</p>`
     : html`<p class="muted">Todavía no hay mazos validados en este periodo.</p>`}`));
