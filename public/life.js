@@ -4,6 +4,10 @@
   const { esc, norm, store } = window.UI;
   const B = window.__BASE || '';
   const S = window.__LSNAP;
+  // Truco para la versión de pruebas: como el «modo desarrollador» de Android, 7 toques seguidos en el título.
+  // Queda recordado en este aparato: al entrar en el contador normal te lleva al de pruebas (y al revés al desactivarlo)
+  const BETA_ON = store.get('mt_life_beta') === '1';
+  if (BETA_ON && !window.__LIFE_BETA && /\/vidas$/.test(location.pathname)) { location.replace(location.pathname + '-beta' + location.search + location.hash); return; }
   const id = S.id;
   let me = null, pod = null, st = null, ver = 0, info = {}, busy = 0, err = '';
   let rot = store.get('mt_life_rot') !== '0';
@@ -305,7 +309,7 @@
   }
   function setupView() {
     const c = setupCfg();
-    return `<div class="lf-pick lf-setup"><h1>Contador de vidas</h1>
+    return `<div class="lf-pick lf-setup"><h1 data-egg>Contador de vidas</h1>
       <p>Para partidas sueltas: no cuenta para ningún torneo y se guarda solo en este aparato.</p>
       <form data-setup class="${c.cmds.some(x => /\s\+\s/.test(x || '')) ? 'pairs' : ''} ${c.mode === '2hg' ? 'hg' : ''}">
         <fieldset class="lf-seg lf-mode"><legend>Modo</legend><label><input type="radio" name="mode" value="ffa" ${c.mode !== '2hg' ? 'checked' : ''}><b>Normal</b></label><label><input type="radio" name="mode" value="2hg" ${c.mode === '2hg' ? 'checked' : ''}><b>Dos Cabezas</b></label></fieldset>
@@ -363,7 +367,7 @@
   document.addEventListener('visibilitychange', () => stepStop(false));
 
   function pickPodView() {
-    return `<div class="lf-pick"><h1>Contador de vidas</h1><p>${esc(S.name)} · ronda ${S.round || '—'}</p>
+    return `<div class="lf-pick"><h1 data-egg>Contador de vidas</h1><p>${esc(S.name)} · ronda ${S.round || '—'}</p>
       ${S.status !== 'running' ? '<p class="lf-note">El contador se abre cuando el torneo está en juego.</p>' : ''}
       ${S.pods.length ? `<p>¿Qué mesa quieres ver?</p><div class="lf-pods">${S.pods.map(p => `<a href="?mesa=${p.id}" class="${p.reported ? 'done' : ''}"><b>Mesa ${p.table}</b><span>${p.players.map(x => esc(x.name)).join(' · ')}</span></a>`).join('')}</div>` : ''}
       <a class="lf-back" href="${B}/commander/${id}">← Volver al torneo</a></div>`;
@@ -1073,6 +1077,25 @@
       <div class="lf-turns lf-sumacts"><button data-sumimg>Compartir imagen</button><button data-export="csv">Descargar CSV</button><button data-export="json">Descargar JSON</button></div>
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
   }
+  // ---------- Truco: 7 toques en el título activan o quitan la versión de pruebas ----------
+  let egg = { n: 0, t: 0 }, eggTip = null, eggT = null;
+  function eggSay(msg) {
+    if (!eggTip) { eggTip = document.createElement('div'); eggTip.className = 'lf-egg'; eggTip.setAttribute('role', 'status'); document.body.appendChild(eggTip); }
+    eggTip.textContent = msg; eggTip.classList.add('on'); clearTimeout(eggT); eggT = setTimeout(() => eggTip.classList.remove('on'), 1600);
+  }
+  function setBeta(on) {
+    store.set('mt_life_beta', on ? '1' : '0');
+    eggSay(on ? 'Ya tienes la versión de pruebas' : 'Vuelves a la versión normal');
+    const p = location.pathname.replace(/-beta$/, '') + (on ? '-beta' : '');
+    setTimeout(() => location.replace(p + location.search + location.hash), 700);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#life [data-egg]')) return;
+    const now = Date.now(); egg.n = now - egg.t < 1500 ? egg.n + 1 : 1; egg.t = now;
+    const left = 7 - egg.n;
+    if (left <= 0) { egg.n = 0; setBeta(!BETA); }
+    else if (left <= 4) eggSay(BETA ? `Te faltan ${left} para salir de la versión de pruebas` : `Te faltan ${left} para la versión de pruebas`);
+  });
   function draw() {
     sizeVars();
     if (!pod) { root.innerHTML = pickPodView(); return; }
@@ -1088,12 +1111,12 @@
     const rotd = (p, def) => (p.id in lay.rot ? lay.rot[p.id] : def);
     const canPlay = mine() && !st.done && !arrange;
     root.innerHTML = `<div class="lf n${n} ${st.sudden ? 'is-sudden' : ''} ${arrange ? 'is-arr' : ''}">
-      <div class="lf-bar"><a href="${home}" aria-label="Volver">←</a><span>${CAS ? (room ? `Sala ${room}` : 'Partida casual') : `Mesa ${pod.table}`}${info.round ? ` · ronda ${info.round}` : ''}${!mine() ? ' · mirando' : ''}</span>
+      <div class="lf-bar"><a href="${home}" aria-label="Volver">←</a><span data-egg>${CAS ? (room ? `Sala ${room}` : 'Partida casual') : `Mesa ${pod.table}`}${info.round ? ` · ronda ${info.round}` : ''}${!mine() ? ' · mirando' : ''}</span>
         ${clockTxt() ? `<time class="lf-clock ${clockTxt().over ? 'over' : ''}" data-rc title="Tiempo de ronda">${clockTxt().t}</time>` : ''}
         <i class="lf-live" title="En directo"></i>
         ${arrange ? '<button data-arr-reset>Como al principio</button><button data-arr-done class="hot">Listo</button>'
         : `${canPlay ? (st.turn ? '<button data-pass class="go">Pasar turno</button>' : '<button data-turns>Turnos</button>') : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button>${CAS ? '<button data-reset>Reiniciar</button>' : ''}<button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
-      ${menu ? `<div class="lf-menu">${BETA ? `<button data-summary>Resumen de la partida</button>${canPlay ? `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button><button data-endsheet>Terminar la partida…</button>` : ''}` : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-signs>${signs ? 'Ocultar − y +' : 'Mostrar − y +'}</button><button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
+      ${menu ? `<div class="lf-menu">${BETA ? `<button data-beta-off>Salir de la versión de pruebas</button><button data-summary>Resumen de la partida</button>${canPlay ? `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button><button data-endsheet>Terminar la partida…</button>` : ''}` : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-signs>${signs ? 'Ocultar − y +' : 'Mostrar − y +'}</button><button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
         ${canPlay && !st.sudden ? '<button data-sudden="1" class="hot">Muerte súbita</button>' : ''}${mine() && !st.done && !CAS ? '<button data-reset class="danger">Reiniciar contador</button>' : ''}${st.done && mine() && !info.reported ? '<button data-reopen>Reabrir la mesa</button>' : ''}
         ${installEv ? '<button data-install>Instalar como app</button>' : ''}${CAS ? `<button data-new>Cambiar jugadores</button>${room ? '<button data-roomsh>Compartir partida (código)</button>' : '<button data-share-room>Compartir con otros móviles</button>'}` : '<button data-whoami>Cambiar quién soy</button>'}
         <p class="small">Para que la pantalla no se apague y se vea a pantalla completa, instálalo: ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'botón Compartir › «Añadir a pantalla de inicio» (no funciona en modo privado)' : 'menú del navegador › «Añadir a pantalla de inicio»'}.</p></div>` : ''}
@@ -1230,6 +1253,7 @@
       on('[data-fx-apply]', () => applyFx());
       on('[data-fx-cancel]', () => { fx = null; render(); });
       on('[data-summary]', () => { menu = false; summary = true; render(); });
+      on('[data-beta-off]', () => setBeta(false));
       on('[data-pause]', b => { menu = false; const on = Number(b.dataset.pause); act({ op: 'pause', on }, () => pauseMut(on)); });
       on('[data-endsheet]', () => { menu = false; endSheet = true; render(); });
       on('[data-close-end]', () => { endSheet = false; render(); });
