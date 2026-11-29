@@ -2154,3 +2154,7 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .lf-tsw .lf-ts td { padding-left: 10px; white-space: nowrap; }
 .lf-tsw .lf-ts td:first-child, .lf-tsw .lf-ts th:first-child { padding-left: 0; position: sticky; left: 0; background: #fff; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
 .lf-nosigns .lz span { visibility: hidden; }
+/* Márgenes seguros del iPhone (esquinas redondeadas, barra de inicio, isla): nada del contador queda tapado ni recortado */
+body.lifep .lf { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* Girado 90º: el borde de arriba de la pantalla es el izquierdo del contador, el de abajo el derecho, etc. */
+body.lifep #life.turn .lf { padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
