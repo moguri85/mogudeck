@@ -2023,3 +2023,9 @@ body.rfbody { --rf-f: 'RF Barlow', 'Barlow Condensed', 'Roboto Flex', system-ui,
 .sb-matein input { min-height: 44px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 10px; font: inherit; }
 .sb-mate { margin: 6px 0; }
 .podc-p.team i { font-style: normal; }
+/* Contador casual: modo Dos Cabezas */
+.lf-setup form:not(.hg) .lf-hgnote, .lf-setup form:not(.hg) .lf-team, .lf-setup form.hg .lf-ffa { display: none !important; }
+.lf-hgnote { margin: 0; font-size: 13px; color: #ccc; line-height: 1.4; }
+.lf-team { display: block; font: 700 11px var(--font); letter-spacing: .06em; text-transform: uppercase; color: #f47700; margin-bottom: 2px; }
+.lf-setup form.hg .lf-name[data-i="2"] { margin-top: 10px; }
+.lf-name .lf-team { grid-column: 1 / -1; } .lf-setup .lf-name[data-i="1"] .lf-team, .lf-setup .lf-name[data-i="3"] .lf-team { display: none !important; }

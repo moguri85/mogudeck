@@ -163,6 +163,7 @@
         if (h.kind === 'life') p.life -= h.d;
         else if (h.kind === 'poison') p.poison -= h.d;
         else { p.cmd[h.from] = (p.cmd[h.from] || 0) - h.d; p.life += h.d; }
+        shareLocal(p);
         h.canUndo = false; h.undone = true;
         hpush({ kind: 'undo', txt: `Deshecho: ${h.txt}` });
         break;
@@ -181,14 +182,15 @@
         if (h.kind === 'life') p.life += h.d;
         else if (h.kind === 'poison') p.poison += h.d;
         else { p.cmd[h.from] = (p.cmd[h.from] || 0) + h.d; p.life -= h.d; }
+        shareLocal(p);
         h.canUndo = true; h.undone = false;
         hpush({ kind: 'redo', txt: `Rehecho: ${h.txt}` });
         break;
       }
-      case 'kill': { const v = P(b.pid); hpush({ kind: 'kill', pid: v.id, turn: tTag(), txt: b.killer ? `${nameOf(b.killer)} elimina a ${v.name}` : `${v.name} se rinde` }); break; }
+      case 'kill': { const v = P(b.pid), who = TWO() ? teamLabel(v) : v.name; hpush({ kind: 'kill', pid: v.id, turn: tTag(), txt: b.killer ? `${nameOf(b.killer)} elimina a ${who}` : `${who} se ${TWO() ? 'rinden' : 'rinde'}` }); break; }
       case 'revive': {
         const p = P(b.pid); if (!p.out) break;
-        p.out = false; p.killer = null; p.how = null; p.ord = null; if (p.life <= 0) p.life = 1;
+        for (const q of [p, ...matesOf(p)]) { q.out = false; q.killer = null; q.how = null; q.ord = null; if (q.life <= 0) q.life = 1; }
         st.players.filter(q => q.out).sort((x, y) => x.ord - y.ord).forEach((q, i) => { q.ord = i + 1; });
         hpush({ kind: 'note', txt: `${p.name} vuelve a la partida` });
         break;
@@ -210,7 +212,7 @@
           t.n++; t.ms += ms; t.max = Math.max(t.max, ms);
           txt = ` (${nameOf(prev.pid)} tardó ${mmss(ms)})`;
         }
-        hpush({ kind: 'turn', txt: `Vuelta ${st.turn.lap || 1}: turno de ${nameOf(st.turn.pid)}${txt}`, data: { prevTurn: prev || null, stat, nextTurn: { ...st.turn } } });
+        hpush({ kind: 'turn', txt: `Vuelta ${st.turn.lap || 1}: turno de ${TWO() ? teamLabel(P(st.turn.pid)) : nameOf(st.turn.pid)}${txt}`, data: { prevTurn: prev || null, stat, nextTurn: { ...st.turn } } });
         break;
       }
       case 'lap': hpush({ kind: 'note', txt: `Vuelta corregida: ${st.turn.lap}` }); break;
@@ -286,17 +288,19 @@
   const casInfo = () => ({ comboLap: (st && st.combo) || 0, comboSeat: 3, comboLabel: 'Combos de 3 o más cartas', turnWarn: 0 });
   function setupCfg() {
     let c = {}; try { c = JSON.parse(store.get('mt_life_casual_cfg') || '{}') || {}; } catch (e) { c = {}; }
-    return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo };
+    return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa' };
   }
   function setupView() {
     const c = setupCfg();
     return `<div class="lf-pick lf-setup"><h1>Contador de vidas</h1>
       <p>Para partidas sueltas: no cuenta para ningún torneo y se guarda solo en este aparato.</p>
-      <form data-setup class="${c.cmds.some(x => /\s\+\s/.test(x || '')) ? 'pairs' : ''}">
-        <fieldset class="lf-seg"><legend>Jugadores</legend>${[2, 3, 4, 5, 6].map(n => `<label><input type="radio" name="n" value="${n}" ${c.n === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
-        <fieldset class="lf-seg"><legend>Vidas</legend>${[20, 30, 40].map(n => `<label><input type="radio" name="start" value="${n}" ${c.start === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
+      <form data-setup class="${c.cmds.some(x => /\s\+\s/.test(x || '')) ? 'pairs' : ''} ${c.mode === '2hg' ? 'hg' : ''}">
+        <fieldset class="lf-seg lf-mode"><legend>Modo</legend><label><input type="radio" name="mode" value="ffa" ${c.mode !== '2hg' ? 'checked' : ''}><b>Normal</b></label><label><input type="radio" name="mode" value="2hg" ${c.mode === '2hg' ? 'checked' : ''}><b>Dos Cabezas</b></label></fieldset>
+        <p class="lf-note lf-hgnote">Gigante de Dos Cabezas: dos parejas (jugadores 1 y 2 contra 3 y 4), 60 vidas y veneno compartidos (60 elimina), 30 de daño de comandante a un jugador elimina a su pareja, y los turnos son por pareja. La pareja que empieza no roba en su primer turno.</p>
+        <fieldset class="lf-seg lf-ffa"><legend>Jugadores</legend>${[2, 3, 4, 5, 6].map(n => `<label><input type="radio" name="n" value="${n}" ${c.n === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
+        <fieldset class="lf-seg lf-ffa"><legend>Vidas</legend>${[20, 30, 40].map(n => `<label><input type="radio" name="start" value="${n}" ${c.start === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
         <div class="lf-names">${[0, 1, 2, 3, 4, 5].map(i => `<div class="lf-name" data-i="${i}" ${i >= c.n ? 'hidden' : ''}>
-          <input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="24" aria-label="Nombre del jugador ${i + 1}">
+          <span class="lf-team" aria-hidden="true">${i < 2 ? 'Pareja 1' : 'Pareja 2'}</span><input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="24" aria-label="Nombre del jugador ${i + 1}">
           <input name="c${i}" value="${esc(String(c.cmds[i] || '').split(/\s+\+\s+/)[0] || '')}" placeholder="Comandante" maxlength="80" list="lf-dl" data-sug="cmd" autocomplete="off" aria-label="Comandante del jugador ${i + 1}">
           <input name="d${i}" class="lf-c2" value="${esc(String(c.cmds[i] || '').split(/\s+\+\s+/)[1] || '')}" placeholder="Compañero" maxlength="80" list="lf-dl" data-sug="cmd" autocomplete="off" aria-label="Segundo comandante del jugador ${i + 1}">
           <p class="lf-cerr" data-cerr="${i}" hidden></p></div>`).join('')}</div>
@@ -560,7 +564,7 @@
   }
   // Sorteo de quién empieza: va pasando por los paneles, frena y se queda en uno
   function runRaffle() {
-    const alive = ring().filter(p => !p.out);
+    const alive = ring().filter(p => !p.out && !(TWO() && matesOf(p).some(q => q.seat < p.seat && !q.out)));
     if (!alive.length || raffle) return;
     const win = alive[Math.floor(Math.random() * alive.length)];
     const steps = alive.length * 3 + alive.indexOf(win);
@@ -681,7 +685,8 @@
         <button class="link" data-share>Compartir imagen</button><a href="${B}/commander/${id}">Volver al torneo</a></div>`;
     }
     if (TWO() && alive.length && alive.every(p => p.team === alive[0].team) && !st.players.some(p => dead(p) && !dismissed.has(p.id))) {
-      return `<div class="lf-end"><b>¡${esc(teamLabel(alive[0]))} ganan la mesa!</b>${mine() ? '<button class="jbtn big" data-finish="">Enviar resultado</button>' : '<small>Uno de la mesa tiene que enviar el resultado.</small>'}</div>`;
+      return `<div class="lf-end"><b>¡${esc(teamLabel(alive[0]))} ganan ${CAS ? 'la partida' : 'la mesa'}!</b>${CAS ? '<div class="lf-endb"><button class="jbtn big" data-rematch>Revancha</button><button class="jbtn big ghost" data-new>Cambiar jugadores</button><button class="jbtn big ghost" data-share>Compartir</button></div>'
+        : mine() ? '<button class="jbtn big" data-finish="">Enviar resultado</button>' : '<small>Uno de la mesa tiene que enviar el resultado.</small>'}</div>`;
     }
     if (alive.length === 1 && !st.players.some(p => dead(p) && !dismissed.has(p.id))) {
       return `<div class="lf-end"><b>¡${esc(alive[0].name)} gana ${CAS ? 'la partida' : 'la mesa'}!</b><span>${[alive[0], ...st.players.filter(p => p.out).sort((a, b) => b.ord - a.ord)].map((p, i) => `${i + 1}º ${esc(p.name)}`).join(' · ')}</span>
@@ -751,11 +756,14 @@
       room = c; roomVer = 0; store.set('mt_life_room', c); await load(true); if (room) { liveRoom(); loadArts(); } };
     const f = root.querySelector('[data-setup]');
     f.pairs.onchange = () => f.classList.toggle('pairs', f.pairs.checked);
-    f.querySelectorAll('input[name=n]').forEach(r => { r.onchange = () => f.querySelectorAll('.lf-name').forEach(d => { d.hidden = Number(d.dataset.i) >= Number(r.value); }); });
+    const showN = () => { const two = f.mode.value === '2hg', n = two ? 4 : Number((f.querySelector('input[name=n]:checked') || {}).value || 4); f.classList.toggle('hg', two); f.querySelectorAll('.lf-name').forEach(d => { d.hidden = Number(d.dataset.i) >= n; }); };
+    f.querySelectorAll('input[name=n], input[name=mode]').forEach(r => { r.onchange = showN; });
+    showN();
     f.addEventListener('click', e => { const b = e.target.closest('[data-fill]'); if (!b) return; const i = b.dataset.fill; f['c' + i].value = b.dataset.v; const er = f.querySelector(`[data-cerr="${i}"]`); er.hidden = true; });
     f.onsubmit = async e => {
       e.preventDefault();
-      const fd = new FormData(f), n = Number(fd.get('n')) || 4, start = Number(fd.get('start')) || 40;
+      const fd = new FormData(f), mode = fd.get('mode') === '2hg' ? '2hg' : 'ffa', two = mode === '2hg';
+      const n = two ? 4 : Number(fd.get('n')) || 4, start = two ? 60 : Number(fd.get('start')) || 40;
       const names = [0, 1, 2, 3, 4, 5].map(i => String(fd.get('p' + i) || '').trim()), cmds = [0, 1, 2, 3, 4, 5].map(i => [fd.get('c' + i), fd.get('pairs') ? fd.get('d' + i) : ''].map(x => String(x || '').trim()).filter(Boolean).join(' + '));
       const btn = f.querySelector('.jbtn'); btn.disabled = true; btn.textContent = 'Comprobando comandantes…';
       let bad = false;
@@ -769,9 +777,13 @@
       }
       btn.disabled = false; btn.textContent = 'Empezar partida';
       if (bad) return;
-      store.set('mt_life_casual_cfg', JSON.stringify({ n, start, names, cmds, combo: !!fd.get('combo') }));
+      if (two && cmds[0] && cmds[1] && cmds[0].toLowerCase() === cmds[1].toLowerCase() || two && cmds[2] && cmds[3] && cmds[2].toLowerCase() === cmds[3].toLowerCase()) {
+        const er = f.querySelector('[data-cerr="0"]'); er.hidden = false; er.textContent = 'En Dos Cabezas, los dos de una pareja tienen que llevar mazos distintos.'; return;
+      }
+      store.set('mt_life_casual_cfg', JSON.stringify({ n: two ? setupCfg().n : n, start: two ? setupCfg().start : start, names, cmds, combo: !!fd.get('combo'), mode }));
       st = { casual: true, startedAt: Date.now(), start, combo: fd.get('combo') ? 5 : 0, done: null, turn: null, tstats: {}, sudden: false, log: [], hist: [],
-        players: Array.from({ length: n }, (_, i) => ({ id: i + 1, seat: i + 1, name: names[i] || `Jugador ${i + 1}`, deck: cmds[i], life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })) };
+        mode, lim: two ? { cmd: 30, poison: 60 } : { cmd: 21, poison: 10 },
+        players: Array.from({ length: n }, (_, i) => ({ id: i + 1, seat: i + 1, team: two ? (i < 2 ? 0 : 1) : null, name: names[i] || `Jugador ${i + 1}`, deck: cmds[i], life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })) };
       info = casInfo();
       lay = { order: [], rot: {} }; saveLay(); arts = {}; dismissed.clear();
       saveCas(); render(); loadArts();
@@ -898,7 +910,8 @@
     // Turnos
     on('[data-turns]', () => { menu = false; turnSheet = true; render(); });
     on('[data-close-turn]', () => { turnSheet = false; render(); });
-    on('[data-turn-to]', b => { turnSheet = false; const pid = Number(b.dataset.turnTo);
+    on('[data-turn-to]', b => { turnSheet = false; let pid = Number(b.dataset.turnTo);
+      if (TWO()) { const p = st.players.find(x => x.id === pid); pid = [p, ...matesOf(p)].filter(q => !q.out).sort((x, y) => x.seat - y.seat)[0].id; }
       act({ op: 'turn', pid }, () => { st.turn = st.turn ? { ...st.turn, pid, n: st.turn.n + 1, played: [...new Set([...(st.turn.played || []), pid])], at: Date.now() + skew } : { pid, n: 1, lap: 1, played: [pid], at: Date.now() + skew }; }); });
     on('[data-turn-off]', () => { turnSheet = false; act({ op: 'turnoff' }, () => { st.turn = null; }); });
     on('[data-pass]', () => { const to = nextPid(); act({ op: 'turn', to }, () => { nextTurn(to); if (navigator.vibrate) navigator.vibrate(15); }); });
