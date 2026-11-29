@@ -314,14 +314,13 @@
         <fieldset class="lf-seg lf-ffa"><legend>Vidas</legend>${[20, 30, 40].map(n => `<label><input type="radio" name="start" value="${n}" ${c.start === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
         <div class="lf-names">${[0, 1, 2, 3, 4, 5].map(i => `<div class="lf-name" data-i="${i}" ${i >= c.n ? 'hidden' : ''}>
           <span class="lf-team" aria-hidden="true">${i < 2 ? 'Pareja 1' : 'Pareja 2'}</span><input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="24" aria-label="Nombre del jugador ${i + 1}">
-          <div class="lf-cp" data-cmd-pick data-dark data-name="cmd${i}" data-value="${esc(c.cmds[i] || '')}"></div>
+          <div class="lf-cp" data-cmd-pick data-name="cmd${i}" data-value="${esc(c.cmds[i] || '')}"></div>
           <p class="lf-cerr" data-cerr="${i}" hidden></p></div>`).join('')}</div>
         <label class="lf-chk"><input type="checkbox" name="combo" ${c.combo ? 'checked' : ''}><span>Avisar de cuándo valen los combos de 3 o más cartas (desde el turno 5 del 3º jugador)</span></label>
         ${room ? `<p class="lf-note">Estás en la sala <b>${esc(room)}</b>: la partida nueva la verán todos los móviles de la sala.</p>` : `<label class="lf-chk"><input type="checkbox" name="share"><span>Compartir con otros móviles (te da un código para que cada uno lleve sus vidas en su móvil)</span></label>`}
         <button class="jbtn big">Empezar partida</button>
       </form>
-      ${room ? '' : `<form class="lf-join" data-join><label>¿Te han pasado un código?<span><input name="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button>Unirme</button></span></label></form>`}
-      <a class="lf-back" href="${B}/">← Volver</a></div>`;
+      ${room ? '' : `<form class="lf-join" data-join><label>¿Te han pasado un código?<span><input name="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button>Unirme</button></span></label></form>`}</div>`;
   }
 
   // Hasta que no se empiezan los turnos no se apunta nada (solo mulligans y preparar la mesa)
@@ -1077,6 +1076,9 @@
   function draw() {
     sizeVars();
     if (!pod) { root.innerHTML = pickPodView(); return; }
+    // Preparar la partida casual es una página más de la web (con su cabecera y su menú); la partida, a pantalla completa
+    const onSetup = !st && CAS && document.body.classList.contains('lfcas');
+    document.body.classList.toggle('public', onSetup); document.body.classList.toggle('lifep', !onSetup);
     if (!st && CAS) { root.innerHTML = setupView(); bindSetup(); return; }
     if (!st) { root.innerHTML = `<div class="lf-pick"><p>Cargando la mesa ${pod.table}…</p>${err ? `<p class="lf-note">${esc(err)}</p>` : ''}<a class="lf-back" href="${B}/commander/${id}">← Volver al torneo</a></div>`; return; }
     const n = st.players.length;

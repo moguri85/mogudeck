@@ -202,16 +202,21 @@ function navLinks(s, icons) {
   return items.map(([href, label, ic]) => `<a href="${href}" data-nav="${href}">${icons ? NAV_ICONS[ic] : ''}<span>${label}</span></a>`).join('');
 }
 
-function publicPage(title, body, { extraHead = '', bodyClass = 'public' } = {}) {
-  const s = settings();
-  return html`${head(title, s, raw(extraHead))}<body class="${bodyClass}">
-<header class="jhead">
+// Cabecera y menú (arriba en ordenador, abajo en el móvil) de las páginas públicas; también lo usa el contador de vidas
+function pubChrome(s = settings()) {
+  return html`<header class="jhead">
   <a href="/" class="jlogo" aria-label="${s.store_name}: torneos"><img src="${s.logo_url || '/static/img/logo-jupiter.avif'}" alt="${s.store_name}" width="336" height="112"></a>
   <nav class="jnav" aria-label="Secciones">${raw(navLinks(s, false))}</nav>
   ${(() => { const acc = require('../reqctx').get().account; return html`<a class="jacc ${acc ? 'in' : ''}" href="${acc ? '/cuenta' : '/entrar'}" aria-label="${acc ? `Mi cuenta (${acc.name})` : 'Entrar o crear cuenta'}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg><span>${acc ? (acc.nick || acc.name.split(' ')[0]) : 'Entrar'}</span></a>`; })()}
   ${s.calendar_url ? html`<a class="jcal" href="${s.calendar_url}" rel="noopener" aria-label="Calendario de la tienda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></a>` : ''}
 </header>
-<nav class="tabbar" aria-label="Secciones">${raw(navLinks(s, true))}</nav>
+<nav class="tabbar" aria-label="Secciones">${raw(navLinks(s, true))}</nav>`;
+}
+
+function publicPage(title, body, { extraHead = '', bodyClass = 'public' } = {}) {
+  const s = settings();
+  return html`${head(title, s, raw(extraHead))}<body class="${bodyClass}">
+${pubChrome(s)}
 <main class="pub">${body}</main>
 <footer class="jfoot"><div><b>${s.store_name}</b>${s.address ? html`<span>${s.address}</span>` : ''}</div>
   <div class="small">Inscripciones y resultados con <a href="https://melee.gg" rel="noopener">Melee.gg</a>${s.calendar_url ? html` · <a href="${s.calendar_url}" rel="noopener">Calendario de eventos</a>` : ''}</div></footer>
@@ -222,7 +227,7 @@ ${(() => { const p = require('../reqctx').get().path || ''; return /\/cuenta(\/|
 
 module.exports = {
   html, raw, esc, json, Safe, gameArt, cssUrl, ART, richText, artStyle, fmtDate, fmtDay, money, toCents, gameBadge, statusBadge, absUrl,
-  adminPage, publicPage, head, TROPHY, connTabs, featureToggle,
+  adminPage, publicPage, pubChrome, head, TROPHY, connTabs, featureToggle,
 };
 
 // Botón «Traer el texto de la web de la tienda» bajo el textarea de información (si el torneo está unido a un evento del calendario)

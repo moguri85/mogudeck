@@ -14,7 +14,7 @@ const decks = require('../decks');
 const cardimg = require('../cardimg');
 const precons = require('../precons');
 const { feature } = require('../db');
-const { html, raw, json, cssUrl, gameArt, richText, artStyle, fmtDay, fmtDate, publicPage, gameBadge, statusBadge, money, absUrl, head, TROPHY } = require('../views/html');
+const { html, raw, json, cssUrl, gameArt, richText, artStyle, fmtDay, fmtDate, publicPage, pubChrome, gameBadge, statusBadge, money, absUrl, head, TROPHY } = require('../views/html');
 const TR = raw(TROPHY);
 
 const r = express.Router();
@@ -807,10 +807,10 @@ r.get(['/commander/:id/vidas', '/commander/:id/vidas-beta'], (req, res) => {
 });
 // Contador de vidas casual: sin torneo ni resultados, todo se guarda en el propio aparato
 r.get(['/vidas', '/vidas-beta'], (req, res) => {
-  res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep">
-    <div id="life"></div>
+  res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep lfcas">
+    ${pubChrome()}<main class="pub lf-main"><div id="life"></div></main>
     <script>window.__LSNAP = ${json({ casual: true, league: feature('casual_league') })}; window.__STORE = ${json(settings().store_name || '')};</script>
-    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script><script src="/static/lifefx.js"></script>') : ''}<script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
+    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script><script src="/static/lifefx.js"></script>') : ''}<script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
 });
 r.get('/vidas.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({ name: 'MoguDeck · Contador de vidas', short_name: 'MoguDeck', start_url: 'vidas', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0d0d0d', theme_color: '#0d0d0d',

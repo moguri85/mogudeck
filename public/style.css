@@ -2167,3 +2167,23 @@ body.lifep #life.turn .lf { padding: env(safe-area-inset-right) env(safe-area-in
   .pub { padding-bottom: calc(var(--tab-h) + 64px + env(safe-area-inset-bottom)); }
   .jfoot { padding-bottom: calc(var(--tab-h) + 48px + env(safe-area-inset-bottom)); }
 }
+/* ---------- Contador casual: preparar la partida como una página más de la web (claro, con cabecera y menú) ---------- */
+body.lifep .jhead, body.lifep .tabbar { display: none !important; }
+body.lifep .lf-main { padding: 0; margin: 0; max-width: none; }
+body.public.lfcas .lf-setup { height: auto; overflow: visible; padding: 0; max-width: 620px; }
+body.public.lfcas .lf-setup h1 { font: 500 32px/1.15 var(--display); color: var(--ink); margin: 0 0 6px; }
+body.public.lfcas .lf-setup p, body.public.lfcas .lf-hgnote, body.public.lfcas .lf-chk { color: var(--muted, #6b6b6b); }
+body.public.lfcas .lf-seg legend, body.public.lfcas .lf-join label { color: var(--ink); font: 500 15px var(--display); letter-spacing: .2px; }
+body.public.lfcas .lf-seg b { background: #fff; border: 1px solid #d6d6d6; color: var(--ink); }
+body.public.lfcas .lf-seg input:checked + b { background: var(--naranja, #f47700); border-color: var(--naranja, #f47700); color: #000; }
+body.public.lfcas .lf-seg input:focus-visible + b { outline-color: var(--negro, #141414); }
+body.public.lfcas .lf-setup input[type=text], body.public.lfcas .lf-setup .lf-name input, body.public.lfcas .lf-join input { background: #fff; color: var(--ink); border: 1px solid #d6d6d6; border-radius: 12px; }
+body.public.lfcas .lf-setup input:focus, body.public.lfcas .lf-join input:focus { border-color: var(--naranja); outline: 3px solid rgba(244,119,0,.2); }
+body.public.lfcas .lf-name { background: #fff; border: 1px solid var(--line, #e5e5e5); border-radius: 14px; padding: 10px; }
+body.public.lfcas .lf-note { background: var(--naranja-tint, #fff4e8); color: var(--naranja-ink, #8a3c00) !important; }
+body.public.lfcas .lf-setup .lf-cerr { color: #b42318; }
+body.public.lfcas .lf-setup .lf-sugs button { background: #f4f4f4; border-color: #ddd; color: #111; }
+body.public.lfcas .lf-setup .jbtn { border-radius: 999px; font: 500 19px var(--display); letter-spacing: .3px; }
+body.public.lfcas .lf-join { border-top: 1px solid var(--line, #e5e5e5); padding-top: 16px; }
+body.public.lfcas .lf-join button { border-radius: 999px; }
+body.public.lfcas .lf-join input { min-width: 0; width: 100%; } body.public.lfcas .lf-join span { min-width: 0; }
