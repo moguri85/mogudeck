@@ -3,7 +3,7 @@
 // Un efecto se aplica entero o nada, queda en el historial como un solo apunte y se deshace de una vez.
 (function (root) {
   const TYPES = {
-    cmd: 'de comandante', dmg: 'de daño', poison: 'de veneno', drain: 'de drenaje', link: 'con vínculo vital', heal: 'de curación', pay: 'pagadas',
+    cmd: 'de comandante', dmg: 'de daño', poison: 'de veneno', drain: 'de drenaje', link: 'con vínculo vital', heal: 'de curación', pay: 'pagadas', set: 'fijadas', swap: 'intercambiadas',
   };
   const LIMIT = 999;
   const two = st => st.mode === '2hg';
@@ -18,6 +18,7 @@
     const alive = st.players.filter(p => !p.out);
     if (to === 'opps') return alive.filter(p => !src || (p.id !== src.id && !sameTeam(st, p, src)));
     if (to === 'all') return alive;
+    if (String(to).includes(',')) return String(to).split(',').map(x => byId(st, x)).filter(p => p && !p.out); // varios elegidos
     const t = byId(st, to);
     return t ? [t] : [];
   }
@@ -28,11 +29,13 @@
     const type = TYPES[b.type] ? b.type : null;
     if (!type) throw new Error('Tipo de efecto no válido');
     const n = Math.round(Number(b.n));
-    if (!Number.isFinite(n) || n < 1 || n > 99) throw new Error('La cantidad va de 1 a 99');
+    if (type === 'set' ? !Number.isFinite(n) || n < -99 || n > LIMIT : type !== 'swap' && (!Number.isFinite(n) || n < 1 || n > 99)) throw new Error(type === 'set' ? 'Total no válido' : 'La cantidad va de 1 a 99');
     const src = b.from ? byId(st, b.from) : null;
     if (b.from && !src) throw new Error('Ese jugador no está en la mesa');
     const nm = p => (nameOf ? nameOf(p) : p.name);
     let tg = type === 'pay' ? (src ? [src] : []) : targetsOf(st, src, b.to);
+    if (type === 'swap' && (tg.length !== 1 || !src || tg[0].id === src.id)) throw new Error('Para intercambiar, elige a otro jugador');
+    if (type === 'swap' && sameTeam(st, tg[0], src)) throw new Error('Tu pareja ya comparte tus vidas');
     if (!tg.length) throw new Error('No hay a quién aplicarlo');
     if (['cmd', 'dmg', 'poison', 'drain', 'link'].includes(type) && !src) throw new Error('Falta quién lo hace');
     if (type === 'cmd') {
@@ -57,10 +60,17 @@
       for (const p of lifeTg) get(p).life += n;
     } else if (type === 'pay') {
       get(src).life -= n;
+    } else if (type === 'set') {
+      // Fijar un total: en Dos Cabezas una vez por pareja
+      const seen = new Set();
+      for (const p of tg) { const k = two(st) ? 't' + p.team : p.id; if (seen.has(k)) continue; seen.add(k); get(p).life = n - p.life; }
+    } else if (type === 'swap') {
+      const t = tg[0]; get(src).life = t.life - src.life; get(t).life = src.life - t.life;
     }
     const who = b.to === 'opps' ? (two(st) ? 'la otra pareja' : 'todos los rivales') : b.to === 'all' ? 'todos' : tg.map(nm).join(', ');
     const amount = type === 'pay' ? `${n} ${n === 1 ? 'vida' : 'vidas'}` : `${n} ${TYPES[type]}`;
-    const text = type === 'pay' ? `${nm(src)} paga ${amount}`
+    const text = type === 'set' ? `Vidas de ${who} fijadas en ${n}` : type === 'swap' ? `${nm(src)} intercambia sus vidas con ${nm(tg[0])} (${src.life} ↔ ${tg[0].life})`
+      : type === 'pay' ? `${nm(src)} paga ${amount}`
       : type === 'heal' ? `${src ? nm(src) + ' cura' : 'Curan'} ${n} a ${who}`
       : `${nm(src)} → ${who}: ${amount}${type === 'cmd' && Number(b.slot) === 1 ? ' (2º comandante)' : ''}`;
     return { type, n, from: src ? src.id : null, to: b.to, changes: [...ch.values()], matrix, text };

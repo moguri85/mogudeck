@@ -46,7 +46,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS cmd_bracket_votes (pod_id INTEGER NOT NULL, 
   at TEXT DEFAULT (datetime('now')), PRIMARY KEY (pod_id, voter_id, target_id))`); // minutos para avisar de un turno largo (0 = no avisar) // combos de 2 cartas prohibidos antes de esta vuelta (0 = sin límite)
 
 class LifeError extends Error {}
-const HOW = { dano: 'daño', comandante: 'daño de comandante', veneno: 'veneno', concede: 'se rindió', desempate: 'perdió el desempate', otro: 'otra forma' };
+const HOW = { dano: 'daño', comandante: 'daño de comandante', veneno: 'veneno', concede: 'se rindió', desempate: 'perdió el desempate', otro: 'otra forma', alt: 'victoria alternativa de otro jugador' };
 
 function podInfo(eventId, podId) {
   const pod = db.prepare(`SELECT pd.*, rd.number rnum, rd.event_id FROM cmd_pods pd JOIN cmd_rounds rd ON rd.id = pd.round_id WHERE pd.id = ?`).get(podId);
@@ -102,7 +102,10 @@ function redoable(podId) {
   return db.prepare(`SELECT * FROM cmd_life_log WHERE ${inSet} AND undone = 1 AND id > ? ORDER BY id ASC LIMIT 1`).get(podId, from, from, lastOk) || null;
 }
 const cmdKey = fromId => (fromId < 0 ? `${-fromId}b` : String(fromId));
-const EXK = { tax: 'impuesto de comandante', energy: 'energía', exp: 'experiencia' };
+const EXK = { tax: 'impuesto de comandante', energy: 'energía', exp: 'experiencia', rad: 'radiación', storm: 'tormenta', ring: 'el Anillo te tienta', bless: 'bendición de la ciudad', mull: 'mulligans' };
+// Contadores propios: «c:Nombre» (hasta 18 letras)
+const exOk = k => !!EXK[k] || /^c:[^,]{1,18}$/.test(String(k || ''));
+const exName = k => EXK[k] || String(k).slice(2);
 const HOLD = { monarch: 'el Monarca', init: 'la Iniciativa' };
 const mmss = ms => { const x = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
 const dead = (p, l = LIM_FFA) => !p.out && (p.life <= 0 || p.poison >= l.poison || Object.values(p.cmd).some(v => v >= l.cmd));
@@ -292,6 +295,7 @@ function apply(eventId, podId, byId, body) {
       }
       case 'reset': {
         const n = fresh(ev, x.players);
+        for (const k of ['dmg', 'firstBlood', 'lastHit', 'lifeline', 'paused', 'pausedMs']) delete state[k];
         Object.assign(state, n);
         db.prepare('DELETE FROM cmd_kills WHERE pod_id = ?').run(podId);
         log('Contador reiniciado', 'reset');
@@ -335,6 +339,7 @@ function apply(eventId, podId, byId, body) {
         // Se acabó el tiempo de ronda: a partir de aquí se cuentan los turnos extra
         if (prev && !body.pid && !state.ot && pod.timer_end && new Date(pod.timer_end).getTime() <= now) { state.ot = { base: prev.n }; txt += ' · tiempo cumplido, empiezan los turnos extra'; }
         curTurn = state.turn;
+        if (body.extra && prev && next.id === prev.pid) txt = ' (turno extra)' + txt;
         const lid = log(`Vuelta ${lap}: turno de ${two(state) ? [next, ...mates(state, next)].map(q => q.name).join(' y ') : next.name}${txt}`, 'turn', next.id);
         db.prepare('UPDATE cmd_life_log SET data = ? WHERE id = ?').run(JSON.stringify({ prevTurn: prev || null, prevOt, stat, nextTurn: state.turn, nextOt: state.ot || null }), lid);
         break;
@@ -349,10 +354,10 @@ function apply(eventId, podId, byId, body) {
       case 'turnoff': state.turn = null; state.ot = null; log('Sin turnos'); break;
       // Contadores extra: impuesto de comandante, energía, experiencia; Monarca e Iniciativa; día/noche
       case 'extra': {
-        const k = body.key; if (!EXK[k]) throw new LifeError('Contador no válido');
+        const k = body.key; if (!exOk(k)) throw new LifeError('Contador no válido');
         const p = P(body.pid); p.x = p.x || {};
         const b = p.x[k] || 0; p.x[k] = Math.max(0, Math.min(99, b + d));
-        if (p.x[k] !== b) log(`${p.name}: ${EXK[k]} ${b} → ${p.x[k]}`, 'extra', p.id);
+        if (p.x[k] !== b) log(`${p.name}: ${exName(k)} ${b} → ${p.x[k]}`, 'extra', p.id);
         break;
       }
       case 'holder': {
@@ -363,7 +368,30 @@ function apply(eventId, podId, byId, body) {
         break;
       }
       case 'day': state.day = ['day', 'night'].includes(body.v) ? body.v : null; log(state.day === 'day' ? 'Es de día' : state.day === 'night' ? 'Es de noche' : 'Sin día/noche'); break;
-      case 'extras': state.ex = String(body.on || '').split(',').filter(k => EXK[k] || HOLD[k] || k === 'day'); break;
+      case 'extras': state.ex = String(body.on || '').split(',').filter(k => exOk(k) || HOLD[k] || k === 'day').slice(0, 20); break;
+      // Pausa: el tiempo de turno no corre (al reanudar se descuenta lo que estuvo parada)
+      case 'pause': {
+        const on = !!Number(body.on);
+        if (on && !state.paused) { state.paused = { at: Date.now() }; log('Partida en pausa'); }
+        else if (!on && state.paused) {
+          const ms = Date.now() - state.paused.at;
+          if (state.turn) state.turn.at += ms;
+          state.pausedMs = (state.pausedMs || 0) + ms; state.paused = null;
+          log(`Se reanuda la partida (pausa de ${mmss(ms)})`);
+        }
+        break;
+      }
+      // Victoria alternativa (una carta que hace ganar) o todos se rinden ante uno: el resto queda fuera y luego se envía el resultado
+      case 'altwin': {
+        const w = P(body.pid); if (w.out) throw new LifeError(`${w.name} ya está eliminado`);
+        const how = body.how === 'concede' ? 'concede' : 'alt';
+        for (const q of state.players.filter(q => !q.out && q.id !== w.id && !mates(state, w).includes(q))) {
+          q.out = true; q.killer = how === 'alt' ? w.id : null; q.how = how; q.ord = state.players.filter(o => o.out).length;
+          db.prepare('INSERT OR REPLACE INTO cmd_kills (pod_id, victim_id, killer_id, how, ord) VALUES (?, ?, ?, ?, ?)').run(podId, q.id, q.killer, q.how, q.ord);
+        }
+        log(how === 'alt' ? `${w.name} gana con una victoria alternativa` : `Todos se rinden ante ${w.name}`, 'kill', w.id);
+        break;
+      }
       // Muerte súbita (desempate por tiempo): cualquier daño de un rival elimina; perder vidas por uno mismo no
       case 'sudden':
         state.sudden = !!Number(body.on);
@@ -557,6 +585,18 @@ function resolveJudge(id, who) {
 }
 const judgeCalls = (eventId, open = true) => db.prepare(`SELECT j.*, pd.table_number tn, p.name bn FROM cmd_judge_calls j JOIN cmd_pods pd ON pd.id = j.pod_id LEFT JOIN cmd_players p ON p.id = j.by_id
   WHERE ${eventId ? 'j.event_id = ? AND' : ''} ${open ? 'j.resolved_at IS NULL' : '1'} ORDER BY j.id DESC`).all(...(eventId ? [eventId] : []));
+// ---------- Valoración de la partida (opcional): diversión 1-5, carta de la partida y comentario ----------
+db.exec(`CREATE TABLE IF NOT EXISTS cmd_game_ratings (pod_id INTEGER NOT NULL, voter_id INTEGER NOT NULL, fun INTEGER, card TEXT, comment TEXT,
+  at TEXT DEFAULT (datetime('now')), PRIMARY KEY (pod_id, voter_id))`);
+function rate(eventId, podId, byId, b) {
+  const x = load(eventId, podId, false);
+  if (!x.players.some(p => p.id === byId)) throw new LifeError('Solo valora alguien de la mesa');
+  const fun = Number(b.fun) >= 1 && Number(b.fun) <= 5 ? Math.round(Number(b.fun)) : null;
+  db.prepare('INSERT OR REPLACE INTO cmd_game_ratings (pod_id, voter_id, fun, card, comment) VALUES (?, ?, ?, ?, ?)')
+    .run(podId, byId, fun, String(b.card || '').trim().slice(0, 120) || null, String(b.comment || '').trim().slice(0, 500) || null);
+  return { ok: true };
+}
+const ratingsOf = podId => db.prepare('SELECT r.*, p.name FROM cmd_game_ratings r LEFT JOIN cmd_players p ON p.id = r.voter_id WHERE r.pod_id = ? ORDER BY r.at').all(podId);
 // ---------- Encuesta de bracket ----------
 function vote(eventId, podId, byId, votes) {
   const x = load(eventId, podId, false);
@@ -601,4 +641,4 @@ function turnStats(eventId) {
 }
 const killsOf = podId => db.prepare('SELECT * FROM cmd_kills WHERE pod_id = ? ORDER BY ord').all(podId);
 
-module.exports = { cmdSearch, cmdInfo, vote, bracketVotes, EXK, HOLD, callJudge, resolveJudge, judgeCalls, judgeOpen, cardCheck, knownArt, artName, mmss, slowTurns, turnStats, history, bus, arts, cmdName, LifeError, HOW, view, apply, finish, summary, killsByPod, killsOf, dead, guess };
+module.exports = { rate, ratingsOf, cmdSearch, cmdInfo, vote, bracketVotes, EXK, HOLD, callJudge, resolveJudge, judgeCalls, judgeOpen, cardCheck, knownArt, artName, mmss, slowTurns, turnStats, history, bus, arts, cmdName, LifeError, HOW, view, apply, finish, summary, killsByPod, killsOf, dead, guess };

@@ -151,6 +151,8 @@
       case 'life': track('life', P(b.pid), 0, rd, P(b.pid).life); break;
       case 'poison': track('poison', P(b.pid), 0, rd, P(b.pid).poison); break;
       case 'cmd': { const k = Number(b.slot) === 1 ? `${b.from}b` : String(b.from); track('cmd', P(b.pid), k, rd, P(b.pid).cmd[k] || 0); break; }
+      case 'pause': hpush({ kind: 'note', txt: st.paused ? 'Partida en pausa' : 'Se reanuda la partida' }); break;
+      case 'altwin': hpush({ kind: 'kill', pid: Number(b.pid), turn: tTag(), txt: b.how === 'concede' ? `Todos se rinden ante ${nameOf(b.pid)}` : `${nameOf(b.pid)} gana con una victoria alternativa` }); break;
       case 'fx': if (pendingFx) hpush({ kind: 'fx', fx: pendingFx, pid: pendingFx.from, txt: pendingFx.text, canUndo: true, turn: tTag() }); pendingFx = null; break;
       case 'dual': hpush({ kind: 'note', txt: `${nameOf(b.pid)} juega con ${Number(b.on) ? 'dos comandantes' : 'un comandante'}` }); break;
       case 'undo': {
@@ -203,7 +205,8 @@
       }
       case 'reset':
         st.players.forEach(p => Object.assign(p, { life: st.start, poison: 0, cmd: {}, x: {}, out: false, killer: null, how: null, ord: null }));
-        Object.assign(st, { turn: null, tstats: {}, sudden: false, hist: [], log: [], monarch: null, init: null, day: null, done: null, league: null, startedAt: Date.now() });
+        Object.assign(st, { turn: null, tstats: {}, sudden: false, hist: [], log: [], monarch: null, init: null, day: null, done: null, league: null, startedAt: Date.now(),
+          dmg: {}, firstBlood: null, lastHit: {}, lifeline: [], paused: null, pausedMs: 0, rating: null });
         dismissed.clear();
         hpush({ kind: 'reset', txt: 'Partida nueva con los mismos jugadores' });
         break;
@@ -219,12 +222,13 @@
           txt = ` (${nameOf(prev.pid)} tardó ${mmss(ms)})`;
         }
         if (window.LifeFx) window.LifeFx.snap(st, `V${st.turn.lap || 1}`);
+        if (b.extra) txt = ' (turno extra)' + txt;
         hpush({ kind: 'turn', txt: `Vuelta ${st.turn.lap || 1}: turno de ${TWO() ? teamLabel(P(st.turn.pid)) : nameOf(st.turn.pid)}${txt}`, data: { prevTurn: prev || null, stat, nextTurn: { ...st.turn } } });
         break;
       }
       case 'lap': hpush({ kind: 'note', txt: `Vuelta corregida: ${st.turn.lap}` }); break;
       case 'turnoff': hpush({ kind: 'note', txt: 'Sin turnos' }); break;
-      case 'extra': { const p = P(b.pid), v = (p.x || {})[b.key] || 0; if (b.rd) hpush({ kind: 'extra', pid: p.id, turn: tTag(), txt: `${p.name}: ${EXK[b.key].toLowerCase()} ${v - b.rd} → ${v}` }); break; }
+      case 'extra': { const p = P(b.pid), v = (p.x || {})[b.key] || 0; if (b.rd) hpush({ kind: 'extra', pid: p.id, turn: tTag(), txt: `${p.name}: ${exName(b.key).toLowerCase()} ${v - b.rd} → ${v}` }); break; }
       case 'holder': hpush({ kind: 'extra', txt: b.pid ? `${nameOf(b.pid)} tiene ${b.key === 'monarch' ? 'el Monarca' : 'la Iniciativa'}` : `Nadie tiene ${b.key === 'monarch' ? 'el Monarca' : 'la Iniciativa'}` }); break;
       case 'day': hpush({ kind: 'note', txt: st.day === 'night' ? 'Es de noche' : 'Es de día' }); break;
       default: break;
@@ -364,7 +368,9 @@
   }
   const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const turnOn = () => !!(st.turn && !st.done);
-  const slowT = () => !!(st && st.turn && info.turnWarn && Date.now() + skew - st.turn.at >= info.turnWarn * 60000);
+  // Tiempo del turno en curso (parado mientras la partida está en pausa)
+  const turnMs = () => (st && st.turn ? (st.paused ? st.paused.at : Date.now() + skew) - st.turn.at : 0);
+  const slowT = () => !!(st && st.turn && info.turnWarn && turnMs() >= info.turnWarn * 60000);
   // Combos de 2 cartas: prohibidos antes de la vuelta que diga el torneo (normalmente la 6)
   // Ejemplo: turno 5 del 3º jugador → en la vuelta 5 el 1º y el 2º aún no, el 3º y siguientes ya sí; desde la vuelta 6, todos
   const comboRule = () => `${info.comboLabel || 'Combos'}: desde el turno ${info.comboLap}${(info.comboSeat || 1) > 1 ? (TWO() ? ` de la ${info.comboSeat}ª pareja` : ` del ${info.comboSeat}º jugador`) : ''}`;
@@ -400,7 +406,9 @@
         <button data-prot="${p.id}">Girar 180º</button></div></div></section>`;
   }
   // ---- Contadores extra (impuesto, energía, experiencia), Monarca/Iniciativa y día/noche ----
-  const EXK = { tax: 'Impuesto de comandante', energy: 'Energía', exp: 'Experiencia' };
+  const EXK = { tax: 'Impuesto de comandante', energy: 'Energía', exp: 'Experiencia', rad: 'Radiación', storm: 'Tormenta', ring: 'El Anillo te tienta', bless: 'Bendición de la ciudad', mull: 'Mulligans' };
+  const exName = k => EXK[k] || String(k).replace(/^c:/, '');
+  const COUNTERS = () => ['tax', 'energy', 'exp', 'rad', 'storm', 'ring', 'bless', ...((st && st.ex) || []).filter(k => /^c:/.test(k))];
   const HOLD = { monarch: 'Monarca', init: 'Iniciativa' };
   const exOn = k => (st.ex ? st.ex.includes(k) : k === 'tax'); // el impuesto de comandante viene puesto de serie
   // Mazos con dos comandantes (compañeros): daño de comandante por separado de cada uno
@@ -420,6 +428,12 @@
     const x = p.x || {}, t = [];
     if (exOn('energy') && x.energy) t.push(`<span title="Energía">Energía ${x.energy}</span>`);
     if (exOn('exp') && x.exp) t.push(`<span title="Experiencia">Exp ${x.exp}</span>`);
+    if (exOn('rad') && x.rad) t.push(`<span title="Radiación">☢ ${x.rad}</span>`);
+    if (exOn('storm') && x.storm) t.push(`<span title="Tormenta">Tormenta ${x.storm}</span>`);
+    if (exOn('ring') && x.ring) t.push(`<span title="El Anillo te tienta">Anillo ${x.ring}</span>`);
+    if (exOn('bless') && x.bless) t.push('<span class="hold" title="Bendición de la ciudad">Bendición</span>');
+    if (x.mull) t.push(`<span title="Mulligans">Mull ${x.mull}</span>`);
+    for (const k of ((st && st.ex) || []).filter(k => /^c:/.test(k))) if (x[k]) t.push(`<span>${esc(exName(k))} ${x[k]}</span>`);
     if (exOn('monarch') && st.monarch === p.id) t.push('<span class="hold" title="Monarca">♛ Monarca</span>');
     if (exOn('init') && st.init === p.id) t.push('<span class="hold" title="Iniciativa">Iniciativa</span>');
     return t.length ? `<button class="lf-tags" data-sheet="${p.id}">${t.join('')}</button>` : '';
@@ -468,7 +482,7 @@
     const pass = ''; // «Pasar turno» va en grande en el centro de la mesa (centerPass)
     return `<section data-pid="${p.id}" class="lf-p c${i} ${TWO() ? `team t${p.team}` : ''} ${rotd ? 'rot' : ''} ${myTurn ? 'turn' : ''} ${p.out ? 'out' : ''} ${isDead ? 'dying' : ''} ${art ? 'art' : ''}" ${art ? `style="--art:url('${art.replace(/'/g, '%27')}')"` : ''}>
       <div class="lf-in">
-        <header><span class="lf-nm"><b>${esc(p.name)}</b>${TWO() ? `<small class="lf-mate">con ${esc(matesOf(p).map(q => q.name).join(', '))}</small>` : ''}${taxBtn(p)}</span>${myTurn ? `<span class="lf-tts"><span class="lf-tt ${slowT() ? 'slow' : ''}">Vuelta ${st.turn.lap || 1} · <time data-tt>${mmss(Date.now() + skew - st.turn.at)}</time></span>${comboTag()}${otTag()}</span>` : p.deck ? `<small>${esc(p.deck)}</small>` : ''}${tagsView(p)}</header>
+        <header><span class="lf-nm"><b>${esc(p.name)}</b>${TWO() ? `<small class="lf-mate">con ${esc(matesOf(p).map(q => q.name).join(', '))}</small>` : ''}${taxBtn(p)}</span>${myTurn ? `<span class="lf-tts"><span class="lf-tt ${slowT() ? 'slow' : ''}">Vuelta ${st.turn.lap || 1} · <time data-tt>${mmss(turnMs())}</time></span>${comboTag()}${otTag()}</span>` : p.deck ? `<small>${esc(p.deck)}</small>` : ''}${tagsView(p)}</header>
         ${p.out ? `<div class="lf-out"><b>Eliminado</b><span>${p.killer ? `por ${nm(p.killer)}` : esc(HOW[p.how] || '')}</span>${!st.done && mine() ? `<button data-revive="${p.id}">Deshacer</button>` : ''}</div>`
         : isDead ? `<div class="lf-kill"><b>¿Quién ha eliminado a ${esc(TWO() ? teamLabel(p) : p.name)}?</b><div>${(() => { const sug = st.lastHit && st.lastHit[p.id]; return [...others].sort((a, b) => (b.id === sug) - (a.id === sug)).map(o => `<button data-kill="${p.id}" data-by="${o.id}" class="${o.id === sug ? 'sug' : ''}">${esc(o.name)}${o.id === sug ? ' <small>último daño</small>' : ''}</button>`).join(''); })()}
             <button data-kill="${p.id}" data-by="" class="ghost">Se rinde</button></div><button data-alive="${p.id}" class="link">Aún sigue vivo</button></div>`
@@ -476,7 +490,7 @@
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
-        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Toca para apuntar daño o un efecto. También puedes arrastrar desde cualquier parte del panel hasta otro jugador">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
+        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Toca para apuntar daño o un efecto. También puedes arrastrar desde cualquier parte del panel hasta otro jugador">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
@@ -493,7 +507,7 @@
         : row(`de ${esc(o.name)}`, 'cmd', `data-pid="${p.id}" data-from="${o.id}" data-slot="0"`, p.cmd[o.id] || 0, LIM().cmd)).join('')}
       ${st.players.filter(o => o.id !== p.id && !/\s\+\s/.test(o.deck || '')).length ? `<details class="lf-dual"><summary>¿Alguien juega con dos comandantes (compañeros)?</summary><div class="lf-turns">${st.players.filter(o => o.id !== p.id && !/\s\+\s/.test(o.deck || '')).map(o => `<button data-dual="${o.id}" class="${o.dual ? 'on' : ''}">${esc(o.name)}: ${o.dual ? 'dos' : 'uno'}</button>`).join('')}</div></details>` : ''}
       <h3>Veneno (${LIM().poison} elimina${TWO() ? ' a la pareja; lo comparte con su pareja' : ''})</h3>${row('Contadores', 'poison', `data-pid="${p.id}"`, p.poison, LIM().poison)}
-      ${['tax', 'energy', 'exp'].filter(exOn).map(k => `<h3>${EXK[k]}${k === 'tax' ? ` · cuesta +${2 * ((p.x || {}).tax || 0)}` : ''}</h3>${row(k === 'tax' ? 'Veces lanzado' : 'Contadores', 'extra', `data-pid="${p.id}" data-key="${k}"`, (p.x || {})[k] || 0, 999)}`).join('')}
+      ${COUNTERS().filter(exOn).map(k => `<h3>${esc(exName(k))}${k === 'tax' ? ` · cuesta +${2 * ((p.x || {}).tax || 0)}` : ''}</h3>${row(k === 'tax' ? 'Veces lanzado' : 'Contadores', 'extra', `data-pid="${p.id}" data-key="${k}"`, (p.x || {})[k] || 0, 999)}`).join('')}
       ${['monarch', 'init'].filter(exOn).map(k => `<h3>${HOLD[k]}</h3><div class="lf-turns">${st[k] === p.id ? `<button class="on" data-holder="${k}" data-hp="">${esc(p.name)} lo tiene · quitar</button>` : `<button data-holder="${k}" data-hp="${p.id}">Dárselo a ${esc(p.name)}</button>`}</div>`).join('')}
       <p class="small">El daño de comandante también resta vidas.${!(st.ex || []).length ? ' Impuesto, energía, experiencia, Monarca, Iniciativa y día/noche se activan en Opciones › Contadores extra.' : ''}</p><button class="jbtn big" data-close>Hecho</button></div></div>`;
   }
@@ -547,10 +561,12 @@
       <div class="lf-endb"><button class="jbtn big" data-sv-send>Enviar</button><button class="jbtn big ghost" data-sv-close>Ahora no</button></div></div></div>`;
   }
   function exSheetView() {
-    const all = [['tax', 'Impuesto de comandante'], ['energy', 'Energía'], ['exp', 'Experiencia'], ['monarch', 'Monarca'], ['init', 'Iniciativa'], ['day', 'Día y noche']];
+    const all = [['tax', 'Impuesto de comandante'], ['energy', 'Energía'], ['exp', 'Experiencia'], ['monarch', 'Monarca'], ['init', 'Iniciativa'], ['day', 'Día y noche'],
+      ...(BETA ? [['rad', 'Radiación'], ['storm', 'Tormenta'], ['ring', 'El Anillo te tienta'], ['bless', 'Bendición de la ciudad'], ...((st.ex || []).filter(k => /^c:/.test(k)).map(k => [k, exName(k) + ' (propio)']))] : [])];
     return `<div class="lf-sheet" role="dialog" aria-label="Contadores extra"><div class="lf-sh-in"><h2>Contadores extra</h2>
       <p class="small">Activa solo los que uséis. Salen en el panel de cada jugador (toca para cambiarlos) y todos los de la mesa los ven.</p>
-      <div class="lf-exl">${all.map(([k, t]) => `<label class="lf-chk"><input type="checkbox" data-exk="${k}" ${exOn(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+      <div class="lf-exl">${all.map(([k, t]) => `<label class="lf-chk"><input type="checkbox" data-exk="${esc(k)}" ${exOn(k) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>
+      ${BETA ? '<form class="lf-exadd" data-exadd><input name="n" maxlength="18" placeholder="Contador propio (p. ej. Sacrificios)" autocomplete="off"><button>Añadir</button></form>' : ''}
       <button class="jbtn big" data-close-ex>Hecho</button></div></div>`;
   }
   function diceView() {
@@ -664,6 +680,7 @@
       ${!st.turn ? '<button class="jbtn big lf-raf" data-raffle>Sortear quién empieza</button>' : ''}
       ${TWO() ? '<p class="small">Dos Cabezas: el turno es de la pareja (fases juntas). La pareja que empieza no roba en su primer turno.</p>' : ''}
       <div class="lf-turns">${(TWO() ? alive.filter(p => !matesOf(p).some(q => q.seat < p.seat && !q.out)) : alive).map(p => `<button data-turn-to="${p.id}" class="${st.turn && (st.turn.pid === p.id || matesOf(p).some(q => q.id === st.turn.pid)) ? 'on' : ''}">${esc(TWO() ? teamLabel(p) : p.name)}</button>`).join('')}</div>
+      ${BETA && st.turn ? `<div class="lf-turns"><button data-xturn>Turno extra para ${esc(TWO() ? teamLabel(st.players.find(q => q.id === st.turn.pid) || {}) : nameOfRaw(st.turn.pid))}</button></div>` : ''}
       ${st.turn ? `<div class="lf-row"><span>Vuelta</span><button data-lap="-1">−</button><b>${st.turn.lap || 1}</b><button data-lap="1">+</button></div>` : ''}
       ${statsView()}
       ${st.turn ? '<button class="lf-noart" data-turn-off>Quitar los turnos</button>' : ''}
@@ -684,7 +701,8 @@
       <button class="jbtn big" data-close-hist>Cerrar</button></div></div>`;
   }
   function endView() {
-    const sumBtn = BETA ? '<button class="link lf-sumb" data-summary>Ver resumen de la partida</button>' : '';
+    const sumBtn = BETA ? `<button class="link lf-sumb" data-summary>Ver resumen de la partida</button>${store.get(rateKey()) ? '' : '<button class="link lf-sumb" data-rate>Valorar la partida</button>'}` : '';
+    if (st.done && st.done.draw) return `<div class="lf-end done">${sumBtn}<b>Empate</b><span>La partida acaba sin ganador.</span><div class="lf-endb"><button class="jbtn big" data-rematch>Revancha</button><button class="jbtn big ghost" data-new>Cambiar jugadores</button></div></div>`;
     const alive = st.players.filter(p => !p.out);
     if (st.done) {
       const wt = TWO() ? st.players.find(p => p.id === st.done.order[0]) : null;
@@ -733,7 +751,7 @@
     draw();
   }
   // ---------- Efectos con origen y destino (versión de pruebas) ----------
-  const FXT = [['cmd', 'Comandante'], ['dmg', 'Daño'], ['poison', 'Veneno'], ['drain', 'Drenar'], ['link', 'Vínculo vital'], ['heal', 'Curar'], ['pay', 'Pagar vidas']];
+  const FXT = [['cmd', 'Comandante'], ['dmg', 'Daño'], ['poison', 'Veneno'], ['drain', 'Drenar'], ['link', 'Vínculo vital'], ['heal', 'Curar'], ['pay', 'Pagar vidas'], ['set', 'Fijar vidas'], ['swap', 'Intercambiar vidas']];
   const PalFx = ['#f47700', '#3369e8', '#d50f25', '#009925', '#eeb211', '#7b5ea7'];
   const byPid = x => st.players.find(q => q.id === Number(x));
   function openFx(from, to) {
@@ -762,23 +780,30 @@
   function fxSheetView() {
     const src = byPid(fx.from); if (!src) return '';
     const alive = st.players.filter(p => !p.out);
-    const single = fx.to && fx.to !== 'opps' && fx.to !== 'all' ? byPid(fx.to) : null;
+    const single = fx.to && fx.to !== 'opps' && fx.to !== 'all' && !String(fx.to).includes(',') ? byPid(fx.to) : null;
+    const picked = new Set(fx.to && !['opps', 'all'].includes(fx.to) ? String(fx.to).split(',').map(Number) : []);
     const canCmd = single && single.id !== src.id && !sameTeam(single, src);
     if (fx.type === 'cmd' && !canCmd) fx.type = 'dmg';
+    if (fx.type === 'swap' && !single) fx.type = 'dmg';
+    if (fx.type === 'set' && !fx.setTouched) { const t = single || src; fx.n = t ? t.life : fx.n; }
+    const quick = quickList();
     const chip = (k, v, on, label, extra = '') => `<button data-fxset="${k}" data-v="${v}" class="${on ? 'on' : ''}" ${extra}>${label}</button>`;
-    const tg = fx.type === 'pay' ? '' : `<div class="lf-fxrow"><span>A quién</span><div class="lf-turns">${alive.filter(p => p.id !== src.id || fx.type === 'heal').map(p => chip('to', p.id, String(fx.to) === String(p.id), esc(p.name) + (sameTeam(p, src) ? ' <small>(pareja)</small>' : ''))).join('')}
-      ${chip('to', 'opps', fx.to === 'opps', TWO() ? 'La otra pareja' : 'Todos los rivales')}${chip('to', 'all', fx.to === 'all', 'Todos')}</div></div>`;
+    const tg = fx.type === 'pay' ? '' : `<div class="lf-fxrow"><span>A quién</span><div class="lf-turns">${alive.filter(p => p.id !== src.id || ['heal', 'set'].includes(fx.type)).map(p => chip('to', p.id, picked.has(p.id), esc(p.name) + (sameTeam(p, src) ? ' <small>(pareja)</small>' : ''))).join('')}
+      ${chip('to', 'opps', fx.to === 'opps', TWO() ? 'La otra pareja' : 'Todos los rivales')}${chip('to', 'all', fx.to === 'all', 'Todos')}
+      ${['cmd', 'swap'].includes(fx.type) ? '' : `<button data-fxmulti class="${fx.multi ? 'on' : ''}">Varios…</button>`}</div>${fx.multi ? '<small class="lf-fxhint">Toca los jugadores que reciben</small>' : ''}</div>`;
     const slot = fx.type === 'cmd' && dualOf(src) ? `<div class="lf-fxrow"><span>Qué comandante</span><div class="lf-turns">${cmdNames(src).map((c, k) => chip('slot', k, fx.slot === k, esc(c))).join('')}</div></div>` : '';
     const pv = fxPreview();
     return `<div class="lf-sheet lf-fx" role="dialog" aria-label="Daño o efecto de ${esc(src.name)}"><div class="lf-sh-in">
+      ${quick.length ? `<div class="lf-quick">${quick.map((q, i) => `<span><button data-quick="${i}">${esc(quickLabel(q))}</button><button data-quickdel="${i}" aria-label="Quitar">×</button></span>`).join('')}</div>` : ''}
       <h2>${esc(src.name)}${fx.type === 'pay' ? ' paga vidas' : single ? ` → ${esc(single.name)}` : fx.to === 'opps' ? ` → ${TWO() ? 'la otra pareja' : 'todos los rivales'}` : fx.to === 'all' ? ' → todos' : ''}</h2>
       <div class="lf-fxcols"><div class="lf-fxl"><div class="lf-fxrow"><span>Quién</span><div class="lf-turns">${alive.map(p => chip('from', p.id, p.id === src.id, esc(p.name))).join('')}</div></div>
-      <div class="lf-fxrow"><span>Qué</span><div class="lf-turns lf-fxtypes">${FXT.map(([k, l]) => chip('type', k, fx.type === k, l, k === 'cmd' && !canCmd ? 'disabled title="Solo a un rival"' : '')).join('')}</div></div>
+      <div class="lf-fxrow"><span>Qué</span><div class="lf-turns lf-fxtypes">${FXT.map(([k, l]) => chip('type', k, fx.type === k, l, k === 'cmd' && !canCmd ? 'disabled title="Solo a un rival"' : k === 'swap' && !single ? 'disabled title="Elige antes a un jugador"' : '')).join('')}</div></div>
       ${tg}${slot}</div><div class="lf-fxr">
-      <div class="lf-fxn"><button data-fxn="-5">−5</button><button data-fxn="-1">−1</button><b>${fx.n}</b><button data-fxn="1">+1</button><button data-fxn="5">+5</button></div>
-      <div class="lf-fxq">${[1, 2, 3, 4, 5, 6, 7, 8, 10].map(n => `<button data-fxq="${n}" class="${fx.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${fx.type === 'swap' ? '' : `<div class="lf-fxn"><button data-fxn="-5">−5</button><button data-fxn="-1">−1</button><b>${fx.n}</b><button data-fxn="1">+1</button><button data-fxn="5">+5</button></div>
+      <div class="lf-fxq">${(fx.type === 'set' ? [1, 5, 10, 20, 30, 40] : [1, 2, 3, 4, 5, 6, 7, 8, 10]).map(n => `<button data-fxq="${n}" class="${fx.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>`}
       ${pv.err ? `<p class="lf-note">${esc(pv.err)}</p>` : `<ul class="lf-fxpv">${pv.rows.join('')}</ul>`}
-      <div class="lf-endb"><button class="jbtn big" data-fx-apply ${pv.err ? 'disabled' : ''}>Aplicar</button><button class="jbtn big ghost" data-fx-cancel>Cancelar</button></div></div></div>
+      <div class="lf-endb"><button class="jbtn big" data-fx-apply ${pv.err ? 'disabled' : ''}>Aplicar</button><button class="jbtn big ghost" data-fx-cancel>Cancelar</button></div>
+      ${pv.err ? '' : '<button class="link lf-qsave" data-quicksave>☆ Guardar como acción rápida</button>'}</div></div>
       <p class="small">El daño, el de comandante y el drenaje cuentan como daño de ${esc(src.name)} (para el resumen y para saber quién eliminó a quién). Curar y pagar vidas no.</p>
     </div></div>`;
   }
@@ -873,6 +898,140 @@
     document.addEventListener('visibilitychange', () => dragEnd(null, true));
     root.classList.add('lf-beta');
   }
+  // ---------- (pruebas) Pantalla encendida, pausa, fin de partida, valoración, acciones rápidas, exportar ----------
+  let endSheet = false, rating = null, lastLives = null, cheered = false; // (la pantalla encendida ya la lleva wake(), más abajo)
+  function pauseMut(on) {
+    const now = Date.now() + skew;
+    if (on && !st.paused) st.paused = { at: now };
+    else if (!on && st.paused) { const ms = now - st.paused.at; if (st.turn) st.turn.at += ms; st.pausedMs = (st.pausedMs || 0) + ms; st.paused = null; }
+  }
+  const heads = () => { const alive = st.players.filter(p => !p.out); return TWO() ? alive.filter(p => !matesOf(p).some(q => q.seat < p.seat && !q.out)) : alive; };
+  function endSheetView() {
+    const hs = heads(), lbl = p => esc(TWO() ? teamLabel(p) : p.name);
+    return `<div class="lf-sheet" role="dialog" aria-label="Terminar la partida"><div class="lf-sh-in"><h2>Terminar la partida</h2>
+      <p class="small">Normalmente se acaba al quedar ${TWO() ? 'una pareja' : 'uno'} en pie. Si no:</p>
+      <h3>Victoria alternativa (una carta le hace ganar)</h3><div class="lf-turns">${hs.map(p => `<button data-altwin="${p.id}" data-how="alt">${lbl(p)}</button>`).join('')}</div>
+      <h3>Todos se rinden ante</h3><div class="lf-turns">${hs.map(p => `<button data-altwin="${p.id}" data-how="concede">${lbl(p)}</button>`).join('')}</div>
+      ${CAS ? '<h3>Sin ganador</h3><div class="lf-turns"><button data-draw>Empate</button></div>' : '<p class="small">En el torneo no hay empates: si se acaba el tiempo, haced el desempate.</p>'}
+      <button class="jbtn big" data-close-end>Cerrar</button></div></div>`;
+  }
+  function ratingView() {
+    const r = rating;
+    return `<div class="lf-sheet" role="dialog" aria-label="Valorar la partida"><div class="lf-sh-in"><h2>¿Qué tal la partida?</h2>
+      <p class="small">Opcional. ${CAS ? 'Se guarda con la partida en este aparato.' : 'Solo lo ve la tienda.'}</p>
+      <h3>Diversión</h3><div class="lf-stars">${[1, 2, 3, 4, 5].map(n => `<button data-fun="${n}" class="${r.fun >= n ? 'on' : ''}" aria-label="${n} de 5">★</button>`).join('')}<small>${['', 'Un rollo', 'Regular', 'Bien', 'Muy bien', '¡Genial!'][r.fun || 0]}</small></div>
+      <h3>Carta de la partida</h3><input class="lf-rin" data-rcard value="${esc(r.card || '')}" maxlength="120" placeholder="La que más ha marcado la partida" autocomplete="off">
+      <h3>Comentario</h3><textarea class="lf-rin" data-rcom rows="2" maxlength="500" placeholder="Opcional">${esc(r.comment || '')}</textarea>
+      <div class="lf-endb"><button class="jbtn big" data-rate-send>Enviar</button><button class="jbtn big ghost" data-rate-close>Ahora no</button></div></div></div>`;
+  }
+  const rateKey = () => `mt_rate_${CAS ? 'c' : pod.id}_${st.startedAt || 0}`;
+  async function sendRating() {
+    const r = rating; rating = null;
+    try {
+      if (CAS) { st.rating = r; saveCas(); }
+      else await post({ op: 'rate', fun: r.fun || '', card: r.card || '', comment: r.comment || '' });
+      store.set(rateKey(), '1');
+    } catch (e) { err = e.message; }
+    render();
+  }
+  // Acciones rápidas guardadas en este aparato («Drenar 1 a todos los rivales»…)
+  const QK = 'mt_life_quick';
+  const quickList = () => { try { return JSON.parse(store.get(QK) || '[]') || []; } catch (e) { return []; } };
+  const quickLabel = q => `${(FXT.find(t => t[0] === q.type) || [])[1] || q.type} ${q.type === 'swap' ? '' : q.n}${q.to === 'opps' ? (TWO() ? ' a la otra pareja' : ' a todos los rivales') : q.to === 'all' ? ' a todos' : q.type === 'pay' ? '' : ' a…'}`;
+  function saveQuick() {
+    const l = quickList(), to = fx.type === 'pay' ? 'self' : ['opps', 'all'].includes(fx.to) ? fx.to : 'pick';
+    if (!l.some(q => q.type === fx.type && q.n === fx.n && q.to === to)) l.unshift({ type: fx.type, n: fx.n, to, slot: fx.slot || 0 });
+    store.set(QK, JSON.stringify(l.slice(0, 8))); render();
+  }
+  function useQuick(i) {
+    const q = quickList()[i]; if (!q || !fx) return;
+    fx.type = q.type; fx.n = q.n; fx.slot = q.slot || 0;
+    if (q.to === 'pick') { render(); return; }
+    fx.to = q.to === 'self' ? fx.from : q.to; applyFx();
+  }
+  // Exportar el historial y el resumen (CSV para hojas de cálculo, JSON completo)
+  async function exportGame(kind) {
+    let items = CAS ? (st.hist || []) : [];
+    if (!CAS) { try { items = (await (await fetch(`${B}/commander/${id}/vidas/${pod.id}/historial.json`, { cache: 'no-store' })).json()).items || []; } catch (e) { items = []; } }
+    const iso = t => new Date(t).toISOString();
+    const name = `partida-${iso(st.startedAt || Date.now()).slice(0, 16).replace(/[:T]/g, '-')}`;
+    let text, type;
+    if (kind === 'json') {
+      type = 'application/json';
+      text = JSON.stringify({ startedAt: st.startedAt ? iso(st.startedAt) : null, mode: st.mode || 'ffa', players: st.players.map(p => ({ id: p.id, name: p.name, deck: p.deck || '', life: p.life, poison: p.poison, cmd: p.cmd, counters: p.x || {}, out: p.out, killer: p.killer, how: p.how })),
+        damage: st.dmg || {}, firstBlood: st.firstBlood || null, lifeline: st.lifeline || [], turns: st.tstats || {}, result: st.done || null, rating: st.rating || null,
+        history: items.slice().reverse().map(h => ({ at: iso(h.updated || h.at), text: h.txt, turn: h.turn || '', by: h.by || '', undone: !!h.undone })) }, null, 2);
+    } else {
+      type = 'text/csv';
+      const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      text = '﻿' + ['hora;apunte;turno;anotado por;deshecho', ...items.slice().reverse().map(h => [q(iso(h.updated || h.at)), q(h.txt), q(h.turn || ''), q(h.by || ''), h.undone ? 'sí' : ''].join(';'))].join('\n');
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = `${name}.${kind}`; document.body.appendChild(a); a.click(); a.remove();
+  }
+  // Animaciones: destello al perder o ganar vidas, panel apagado al caer, confeti al ganar
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function animate() {
+    if (!BETA || calm || !st) return;
+    const now = Object.fromEntries(st.players.map(p => [p.id, { l: p.life, o: p.out }]));
+    if (lastLives) for (const p of st.players) {
+      const b = lastLives[p.id], el = root.querySelector(`.lf-p[data-pid="${p.id}"]`);
+      if (!b || !el) continue;
+      if (!b.o && p.out) el.classList.add('lf-ko');
+      else if (p.life < b.l) { el.classList.remove('lf-hit'); void el.offsetWidth; el.classList.add('lf-hit'); }
+      else if (p.life > b.l) { el.classList.remove('lf-heal'); void el.offsetWidth; el.classList.add('lf-heal'); }
+    }
+    lastLives = now;
+    const won = st.done ? !st.done.draw : heads().length === 1 && st.players.some(p => p.out);
+    if (won && !cheered) { cheered = true; confettiLife(); } else if (!won) cheered = false;
+  }
+  function confettiLife() {
+    const c = document.createElement('canvas'); c.className = 'lf-confetti'; document.body.appendChild(c);
+    const W = c.width = innerWidth, H = c.height = innerHeight, g = c.getContext('2d');
+    const cols = ['#f47700', '#ffffff', '#3369e8', '#d50f25', '#eeb211', '#009925'];
+    const ps = Array.from({ length: 160 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H / 2, vx: (Math.random() - 0.5) * 16, vy: -6 - Math.random() * 12, s: 5 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, col: cols[Math.floor(Math.random() * cols.length)] }));
+    const t0 = performance.now();
+    const step = t => {
+      g.clearRect(0, 0, W, H);
+      for (const p of ps) { p.vx *= 0.985; p.vy += 0.35; p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.col; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); }
+      if (t - t0 < 3500) requestAnimationFrame(step); else c.remove();
+    };
+    requestAnimationFrame(step);
+  }
+  // Imagen del resumen para compartir
+  async function shareSummary() {
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), ps = st.players, D = st.dmg || {};
+    const font = (w, px) => `${w} ${px}px Inter, Roboto, "Segoe UI", Arial, sans-serif`;
+    g.fillStyle = '#0d0d0d'; g.fillRect(0, 0, W, H); g.fillStyle = '#f47700'; g.fillRect(0, 0, W, 14);
+    g.fillStyle = '#fff'; g.font = font(800, 64); g.fillText('Resumen de la partida', 60, 110);
+    const t0 = st.startedAt, t1 = (st.done && st.done.at) || Date.now();
+    g.fillStyle = '#bbb'; g.font = font(500, 30); g.fillText([t0 ? `Duración ${mmss(t1 - t0)}` : '', st.turn ? `${st.turn.lap || 1} ${(st.turn.lap || 1) === 1 ? 'vuelta' : 'vueltas'}` : '', st.firstBlood ? `primer daño: ${nameOfRaw(st.firstBlood.from)}` : ''].filter(Boolean).join(' · '), 60, 160);
+    // gráfico
+    const pts = [...(st.lifeline || [])]; pts.push({ v: Object.fromEntries(ps.map(p => [p.id, p.life])) });
+    if (pts.length === 1) pts.unshift({ v: Object.fromEntries(ps.map(p => [p.id, st.start || 40])) });
+    const all = pts.flatMap(x => Object.values(x.v)), hi = Math.max(st.start || 40, ...all), lo = Math.min(0, ...all);
+    const cx = 60, cy = 200, cw = W - 120, ch = 420;
+    g.fillStyle = '#161616'; g.fillRect(cx, cy, cw, ch);
+    const X = i => cx + 20 + (i * (cw - 40)) / Math.max(1, pts.length - 1), Y = v => cy + ch - 20 - ((v - lo) * (ch - 40)) / Math.max(1, hi - lo);
+    const list = TWO() ? ps.filter(p => !matesOf(p).some(q => q.seat < p.seat)) : ps;
+    list.forEach((p, i) => { g.strokeStyle = PalFx[i % 6]; g.lineWidth = 6; g.lineJoin = 'round'; g.beginPath(); pts.forEach((x, k) => { const yy = Y(x.v[p.id] ?? 0); if (k) g.lineTo(X(k), yy); else g.moveTo(X(k), yy); }); g.stroke(); });
+    let y = 690;
+    g.font = font(700, 24); g.fillStyle = '#999'; g.textAlign = 'center'; ['Hace', 'Recibe', 'Cmdte', 'Elimina'].forEach((h, i) => g.fillText(h, 520 + i * 140, y)); g.textAlign = 'left'; y += 20;
+    const dealt = pid => Object.values(D[pid] || {}).reduce((a, b) => a + b, 0), recv = pid => Object.values(D).reduce((a, r) => a + (r[pid] || 0), 0);
+    const cmdD = pid => ps.reduce((a, q) => a + (q.cmd[pid] || 0) + (q.cmd[`${pid}b`] || 0), 0), kl = pid => ps.filter(q => q.out && q.killer === pid).length;
+    ps.forEach((p, i) => {
+      y += 80; const col = PalFx[list.findIndex(q => q.id === p.id || matesOf(q).some(m => m.id === p.id)) % 6] || '#fff';
+      g.fillStyle = '#1c1c1c'; g.fillRect(60, y - 52, W - 120, 70); g.fillStyle = col; g.fillRect(60, y - 52, 10, 70);
+      g.fillStyle = '#fff'; g.font = font(700, 34); g.fillText(p.name.slice(0, 16), 90, y - 6);
+      g.font = font(700, 34); g.textAlign = 'center'; [dealt(p.id), recv(p.id), cmdD(p.id), kl(p.id)].forEach((v, k) => g.fillText(String(v), 520 + k * 140, y - 6)); g.textAlign = 'left';
+    });
+    g.fillStyle = '#f47700'; g.font = font(800, 34); g.fillText((window.__STORE || 'Júpiter Juegos'), 60, H - 56);
+    const blob = await new Promise(ok => { try { c.toBlob(ok, 'image/png'); } catch (e) { ok(null); } });
+    if (!blob) return;
+    const file = new File([blob], 'resumen.png', { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Resumen de la partida' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'resumen.png'; document.body.appendChild(a); a.click(); a.remove();
+  }
   // ---------- Resumen de la partida ----------
   function summaryView() {
     const ps = st.players, D = st.dmg || {}, ts = st.tstats || {};
@@ -897,11 +1056,13 @@
       <svg class="lf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución de las vidas"><line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#555" stroke-dasharray="4 4"/>${lines}
         <text x="4" y="${Y(hi) + 4}" fill="#999" font-size="12">${hi}</text><text x="4" y="${Y(lo) + 4}" fill="#999" font-size="12">${lo}</text></svg>
       <div class="lf-legend">${legend}</div>
-      <table class="lf-ts"><thead><tr><th></th><th>Daño hecho</th><th>Recibido</th><th>Comandante</th><th>Elimina</th><th>Turno medio</th><th>Más largo</th></tr></thead><tbody>
-        ${ps.map(p => { const t = ts[p.id]; return `<tr><td>${esc(p.name)}</td><td>${anyD ? dealt(p.id) : '—'}</td><td>${anyD ? recv(p.id) : '—'}</td><td>${cmdDealt(p.id)}</td><td>${kills(p.id)}</td><td>${t && t.n ? mmss(t.ms / t.n) : '—'}</td><td>${t && t.n ? mmss(t.max) : '—'}</td></tr>`; }).join('')}</tbody></table>
+      <table class="lf-ts"><thead><tr><th></th><th>Daño hecho</th><th>Recibido</th><th>Comandante</th><th>Elimina</th><th>Mulligans</th><th>Turno medio</th><th>Más largo</th></tr></thead><tbody>
+        ${ps.map(p => { const t = ts[p.id]; return `<tr><td>${esc(p.name)}</td><td>${anyD ? dealt(p.id) : '—'}</td><td>${anyD ? recv(p.id) : '—'}</td><td>${cmdDealt(p.id)}</td><td>${kills(p.id)}</td><td>${(p.x || {}).mull || 0}</td><td>${t && t.n ? mmss(t.ms / t.n) : '—'}</td><td>${t && t.n ? mmss(t.max) : '—'}</td></tr>`; }).join('')}</tbody></table>
+      ${st.rating ? `<p class="small">Valoración: ${'★'.repeat(st.rating.fun || 0)}${st.rating.card ? ` · carta de la partida: ${esc(st.rating.card)}` : ''}${st.rating.comment ? ` · «${esc(st.rating.comment)}»` : ''}</p>` : ''}
       ${anyD ? `<h3>Quién hizo daño a quién</h3><table class="lf-ts lf-mx"><thead><tr><th>De ↓ a →</th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
         ${ps.map(f => `<tr><td>${esc(f.name)}</td>${ps.map(t => `<td>${f.id === t.id ? '·' : (D[f.id] || {})[t.id] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     : '<p class="small">El daño hecho y recibido sale de lo que se apunta con ⚔ (arrastrando de un jugador a otro).</p>'}
+      <div class="lf-turns lf-sumacts"><button data-sumimg>Compartir imagen</button><button data-export="csv">Descargar CSV</button><button data-export="json">Descargar JSON</button></div>
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
   }
   function draw() {
@@ -921,7 +1082,7 @@
         <i class="lf-live" title="En directo"></i>
         ${arrange ? '<button data-arr-reset>Como al principio</button><button data-arr-done class="hot">Listo</button>'
         : `${canPlay ? (st.turn ? '<button data-pass class="go">Pasar turno</button>' : '<button data-turns>Turnos</button>') : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button>${CAS ? '<button data-reset>Reiniciar</button>' : ''}<button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
-      ${menu ? `<div class="lf-menu">${BETA ? '<button data-summary>Resumen de la partida</button>' : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
+      ${menu ? `<div class="lf-menu">${BETA ? `<button data-summary>Resumen de la partida</button>${canPlay ? `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button><button data-endsheet>Terminar la partida…</button>` : ''}` : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
         ${canPlay && !st.sudden ? '<button data-sudden="1" class="hot">Muerte súbita</button>' : ''}${mine() && !st.done && !CAS ? '<button data-reset class="danger">Reiniciar contador</button>' : ''}${st.done && mine() && !info.reported ? '<button data-reopen>Reabrir la mesa</button>' : ''}
         ${installEv ? '<button data-install>Instalar como app</button>' : ''}${CAS ? `<button data-new>Cambiar jugadores</button>${room ? '<button data-roomsh>Compartir partida (código)</button>' : '<button data-share-room>Compartir con otros móviles</button>'}` : '<button data-whoami>Cambiar quién soy</button>'}
         <p class="small">Para que la pantalla no se apague y se vea a pantalla completa, instálalo: ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'botón Compartir › «Añadir a pantalla de inicio» (no funciona en modo privado)' : 'menú del navegador › «Añadir a pantalla de inicio»'}.</p></div>` : ''}
@@ -929,8 +1090,9 @@
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
       <div class="lf-grid">${centerPass(rotd)}${centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
-      ${arrange ? '' : endView()}${sheet ? sheetView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
+      ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
     bind();
+    animate();
   }
   function bindSetup() {
     const jf = root.querySelector('[data-join]');
@@ -1039,12 +1201,44 @@
     on('[data-hist]', () => { hist = []; render(); loadHist(); });
     if (BETA) {
       on('[data-atk]', b => openFx(Number(b.dataset.atk), null));
-      on('[data-fxset]', b => { const k = b.dataset.fxset, v = b.dataset.v; fx[k] = k === 'slot' ? Number(v) : k === 'from' ? Number(v) : k === 'to' ? (v === 'opps' || v === 'all' ? v : Number(v)) : v; if (k === 'type' && v === 'pay') fx.to = fx.from; render(); });
-      on('[data-fxn]', b => { fx.n = Math.max(1, Math.min(99, fx.n + Number(b.dataset.fxn))); render(); });
-      on('[data-fxq]', b => { fx.n = Number(b.dataset.fxq); render(); });
+      on('[data-fxset]', b => {
+        const k = b.dataset.fxset, v = b.dataset.v;
+        if (k === 'to' && fx.multi && v !== 'opps' && v !== 'all') {
+          const set = new Set(fx.to && !['opps', 'all'].includes(fx.to) ? String(fx.to).split(',').filter(Boolean) : []);
+          if (set.has(v)) set.delete(v); else set.add(v);
+          fx.to = [...set].join(',') || null; render(); return;
+        }
+        if (k === 'to' && (v === 'opps' || v === 'all')) fx.multi = false;
+        fx[k] = k === 'slot' || k === 'from' ? Number(v) : k === 'to' ? (v === 'opps' || v === 'all' ? v : Number(v)) : v;
+        if (k === 'type' && v === 'pay') fx.to = fx.from;
+        if (k === 'type') fx.setTouched = false;
+        render();
+      });
+      on('[data-fxn]', b => { fx.setTouched = true; fx.n = fx.type === 'set' ? Math.max(-99, Math.min(999, fx.n + Number(b.dataset.fxn))) : Math.max(1, Math.min(99, fx.n + Number(b.dataset.fxn))); render(); });
+      on('[data-fxq]', b => { fx.setTouched = true; fx.n = Number(b.dataset.fxq); render(); });
       on('[data-fx-apply]', () => applyFx());
       on('[data-fx-cancel]', () => { fx = null; render(); });
       on('[data-summary]', () => { menu = false; summary = true; render(); });
+      on('[data-pause]', b => { menu = false; const on = Number(b.dataset.pause); act({ op: 'pause', on }, () => pauseMut(on)); });
+      on('[data-endsheet]', () => { menu = false; endSheet = true; render(); });
+      on('[data-close-end]', () => { endSheet = false; render(); });
+      on('[data-altwin]', b => { endSheet = false; const w = byPid(b.dataset.altwin), how = b.dataset.how;
+        act({ op: 'altwin', pid: w.id, how }, () => { for (const q of st.players.filter(q => !q.out && q.id !== w.id && !matesOf(w).includes(q))) { q.out = true; q.killer = how === 'alt' ? w.id : null; q.how = how; q.ord = st.players.filter(o => o.out).length; } }); });
+      on('[data-draw]', () => { endSheet = false; st.done = { draw: true, order: [], at: Date.now() }; hpush({ kind: 'note', txt: 'Empate' }); saveCas(); pushRoom(); render(); });
+      on('[data-rate]', () => { rating = { fun: 0, card: '', comment: '' }; render(); });
+      on('[data-fun]', b => { const c = root.querySelector('[data-rcard]'), m = root.querySelector('[data-rcom]'); rating = { ...rating, card: c ? c.value : rating.card, comment: m ? m.value : rating.comment, fun: Number(b.dataset.fun) }; render(); });
+      on('[data-rate-send]', () => { const c = root.querySelector('[data-rcard]'), m = root.querySelector('[data-rcom]'); rating = { ...rating, card: c ? c.value : '', comment: m ? m.value : '' }; sendRating(); });
+      on('[data-rate-close]', () => { rating = null; store.set(rateKey(), '1'); render(); });
+      on('[data-mull]', b => { const x = { op: 'extra', pid: Number(b.dataset.mull), key: 'mull', d: 1, rd: 1 }; mut(x); act(x); });
+      on('[data-xturn]', () => { turnSheet = false; const pid = st.turn.pid; act({ op: 'turn', pid, extra: 1 }, () => { st.turn = { ...st.turn, n: st.turn.n + 1, at: Date.now() + skew }; }); });
+      on('[data-quick]', b => useQuick(Number(b.dataset.quick)));
+      on('[data-quickdel]', b => { const l = quickList(); l.splice(Number(b.dataset.quickdel), 1); store.set(QK, JSON.stringify(l)); render(); });
+      on('[data-quicksave]', () => saveQuick());
+      on('[data-fxmulti]', () => { fx.multi = !fx.multi; if (fx.multi && ['opps', 'all'].includes(fx.to)) fx.to = null; render(); });
+      on('[data-export]', b => exportGame(b.dataset.export));
+      on('[data-sumimg]', () => shareSummary());
+      const exf = root.querySelector('[data-exadd]');
+      if (exf) exf.onsubmit = e => { e.preventDefault(); const n = exf.n.value.trim().replace(/[,]/g, ' ').slice(0, 18); if (!n) return; const on = [...new Set([...(st.ex || ['tax']), 'c:' + n])].join(','); const b = { op: 'extras', on }; act(b, () => mut(b)); };
       on('[data-close-summary]', () => { summary = false; render(); });
     }
     on('[data-close-hist]', () => { hist = null; render(); });
@@ -1152,7 +1346,7 @@
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; });
   // Reloj del turno (sin repintar todo)
   setInterval(() => {
-    const t = root.querySelector('[data-tt]'); if (t && st && st.turn) { t.textContent = mmss(Date.now() + skew - st.turn.at); t.parentNode.classList.toggle('slow', slowT()); }
+    const t = root.querySelector('[data-tt]'); if (t && st && st.turn) { t.textContent = mmss(turnMs()); t.parentNode.classList.toggle('slow', slowT()); }
     const c = root.querySelector('[data-rc]'), k = clockTxt(); if (c && k) { c.textContent = k.t; c.classList.toggle('over', k.over); }
   }, 1000);
   if (pod) loadLay();

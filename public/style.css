@@ -2128,3 +2128,24 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .lf-sum .lf-chart { max-height: 42vh; }
 .lf-fxpv { background: #f2f0ec; color: #222; } .lf-fxpv li span { color: #666; }
 .lf-beta .lf-p { touch-action: none; }
+/* Contador (pruebas): pausa, valoración, rápidas, animaciones */
+.lf-pausebox { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,.72); text-align: center; padding: 20px; }
+.lf-pausebox b { font: 800 34px var(--font); color: #f47700; } .lf-pausebox span { color: #ddd; max-width: 420px; }
+.lf-stars { display: flex; align-items: center; gap: 4px; } .lf-stars button { font-size: 34px; background: none; border: 0; color: #ccc; cursor: pointer; padding: 2px; }
+.lf-stars button.on { color: #f4a300; } .lf-stars small { margin-left: 10px; color: #666; }
+.lf-rin { width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 10px; padding: 10px 12px; font: 500 15px var(--font); }
+.lf-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.lf-quick span { display: inline-flex; border-radius: 99px; overflow: hidden; border: 1px solid #f47700; }
+.lf-quick button { border: 0; background: #fff4e8; color: #8a4100; font: 700 13px var(--font); padding: 7px 12px; cursor: pointer; }
+.lf-quick button + button { background: #f47700; color: #141414; padding: 7px 10px; }
+.lf-qsave { display: block; margin: 8px auto 0; }
+.lf-fxhint { display: block; margin-top: 4px; color: #888; font-size: 12px; }
+.lf-sumacts { margin: 10px 0; }
+.lf-exadd { display: flex; gap: 6px; margin: 10px 0; } .lf-exadd input { flex: 1; min-height: 42px; border-radius: 10px; border: 1px solid #ccc; padding: 6px 10px; font: inherit; } .lf-exadd button { border-radius: 10px; border: 0; background: #f47700; font-weight: 700; padding: 0 14px; }
+.lf-p.lf-hit { animation: lfhit .55s ease-out; } .lf-p.lf-heal { animation: lfheal .6s ease-out; }
+.lf-p.lf-ko { animation: lfko .9s ease-out; }
+@keyframes lfhit { 0% { box-shadow: inset 0 0 0 0 rgba(213,15,37,0); } 25% { box-shadow: inset 0 0 0 999px rgba(213,15,37,.45); } 100% { box-shadow: inset 0 0 0 0 rgba(213,15,37,0); } }
+@keyframes lfheal { 0% { box-shadow: inset 0 0 0 0 rgba(0,153,37,0); } 30% { box-shadow: inset 0 0 0 999px rgba(0,180,60,.38); } 100% { box-shadow: inset 0 0 0 0 rgba(0,153,37,0); } }
+@keyframes lfko { 0% { filter: none; transform: none; } 40% { transform: scale(.97); } 100% { filter: grayscale(1) brightness(.6); } }
+.lf-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 120; }
+@media (prefers-reduced-motion: reduce) { .lf-p.lf-hit, .lf-p.lf-heal, .lf-p.lf-ko { animation: none; } }

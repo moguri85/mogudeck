@@ -892,6 +892,7 @@ r.post('/commander/:id/vidas/:pod', async (req, res) => {
       let votes = {}; try { votes = JSON.parse(req.body.votes || '{}'); } catch (e) { /* nada */ }
       return res.json({ ...L.vote(ev.id, Number(req.params.pod), by, votes), tok });
     }
+    if (op === 'rate') return res.json({ ...L.rate(ev.id, Number(req.params.pod), by, req.body), tok });
     if (op === 'judge') {
       const out = L.callJudge(ev.id, Number(req.params.pod), by, Number(req.body.on), req.body.note);
       if (Number(req.body.on)) { C.activity(ev.id, by, 'juez', `mesa ${out.table}`, req); { const N = require('../notify'); if (N.enabled()) N.send(`${ev.name}: la mesa ${out.table} llama a un juez`).catch(() => {}); } }

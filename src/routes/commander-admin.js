@@ -807,7 +807,8 @@ r.get('/:id/mesa/:pod/historial', (req, res) => {
     <p class="small muted">Cada fila es un apunte: los toques seguidos de una misma persona sobre el mismo contador se juntan (si daban 5 y quitaban 1, queda −4). Lo tachado se deshizo. Hora de la última modificación de cada apunte; «quién» es el móvil que lo anotó.</p>
     ${items.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Hora</th><th>Cambio</th><th class="num">Anotado por</th></tr></thead><tbody>
       ${items.map(h => html`<tr class="${h.undone ? 'dim' : ''}"><td class="nowrap small">${t(h.updated || h.at)}</td><td>${h.undone ? html`<s>${h.txt}</s>` : h.kind === 'kill' || h.kind === 'finish' ? html`<b>${h.txt}</b>` : h.txt}</td><td class="small muted num">${h.by}</td></tr>`)}
-    </tbody></table></div>` : html`<p class="muted">Sin cambios todavía.</p>`}`)));
+    </tbody></table></div>` : html`<p class="muted">Sin cambios todavía.</p>`}
+    ${(() => { const rs = L.ratingsOf(Number(req.params.pod)); return rs.length ? html`<section class="panel"><h2>Valoraciones de la partida</h2><ul>${rs.map(r => html`<li><b>${r.name || '—'}</b>: ${r.fun ? '★'.repeat(r.fun) : 'sin nota'}${r.card ? html` · carta de la partida: ${r.card}` : ''}${r.comment ? html` · «${r.comment}»` : ''}</li>`)}</ul></section>` : ''; })()}`)));
 });
 
 r.post('/:id/mesa/:pod', (req, res) => {
