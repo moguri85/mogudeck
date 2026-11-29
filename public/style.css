@@ -1907,17 +1907,17 @@ h3.aday { text-transform: none; letter-spacing: 0; font: 600 17px var(--display)
 .rf-wins li { padding: 4px 0; }
 @media (max-width: 700px) { .rf-rule { grid-template-columns: 1fr; } }
 /* Sorteo de sobres: pantalla de la ruleta (estilo ruleta de nombres: fondo claro, colores vivos, flecha a la derecha). Fuentes servidas desde aquí para que funcione sin internet en la tele. */
-@font-face { font-family: 'RF Fredoka'; font-style: normal; font-display: swap; font-weight: 300 700; src: url(fonts/fredoka-latin-wght-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: 'RF Fredoka'; font-style: normal; font-display: swap; font-weight: 300 700; src: url(fonts/fredoka-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: 'RF Oswald'; font-style: normal; font-display: swap; font-weight: 200 700; src: url(fonts/oswald-latin-wght-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: 'RF Oswald'; font-style: normal; font-display: swap; font-weight: 200 700; src: url(fonts/oswald-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-body.rfbody { --rf-f: 'RF Fredoka', 'Fredoka', 'Roboto Flex', system-ui, sans-serif; --rf-d: 'RF Oswald', 'Oswald', var(--rf-f);
+@font-face { font-family: 'RF Cinzel'; font-style: normal; font-display: swap; font-weight: 400 900; src: url(fonts/cinzel-latin-wght-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'RF Barlow'; font-style: normal; font-display: swap; font-weight: 500; src: url(fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'RF Barlow'; font-style: normal; font-display: swap; font-weight: 600; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'RF Barlow'; font-style: normal; font-display: swap; font-weight: 700; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+body.rfbody { --rf-f: 'RF Barlow', 'Barlow Condensed', 'Roboto Flex', system-ui, sans-serif; --rf-d: 'RF Cinzel', Georgia, serif; --rf-dw: 800; --rf-fw: 700;
   overflow: hidden; color: #1d1d1d; font-family: var(--rf-f);
   background: radial-gradient(120vh 90vh at 30% 55%, #fff 0%, #f3f1ee 55%, #e9e6e1 100%); }
 #rf { height: 100vh; display: flex; flex-direction: column; padding: 2.6vh 3.2vw; box-sizing: border-box; }
 .rf-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 2vw; margin-bottom: 1.6vh; }
 .rf-h small { display: block; color: #f47700; font: 600 2.3vh/1 var(--rf-f); letter-spacing: .02em; }
-.rf-h h1 { margin: .6vh 0 0; font: 600 5.6vh/1 var(--rf-d); text-transform: uppercase; letter-spacing: .01em; color: #141414; }
+.rf-h h1 { margin: .6vh 0 0; font: var(--rf-dw) 5.6vh/1 var(--rf-d); text-transform: uppercase; letter-spacing: .01em; color: #141414; }
 .rf-dots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .8vh; max-width: 45vw; padding-bottom: .6vh; }
 .rf-dots i { width: 3.4vh; height: 4.6vh; border-radius: .7vh; background: #fff; box-shadow: inset 0 0 0 2px #d9d4cc; transition: background .4s, box-shadow .4s, transform .4s; }
 .rf-dots i.on { background: linear-gradient(160deg, #ff9a2e, #f47700 60%, #c95f00); box-shadow: 0 .4vh 1vh rgba(244,119,0,.35); }
@@ -1933,7 +1933,7 @@ body.rfbody { --rf-f: 'RF Fredoka', 'Fredoka', 'Roboto Flex', system-ui, sans-se
 .rf-tabs { display: flex; justify-content: space-between; align-items: baseline; gap: 1vw; border-bottom: 2px solid #efebe5; padding-bottom: 1.2vh; }
 .rf-tabs b { font: 600 2.6vh var(--rf-f); } .rf-tabs em { font-style: normal; color: #f47700; }
 .rf-tabs span { color: #8a847b; font: 500 2.1vh var(--rf-f); }
-.rf-go { position: relative; overflow: hidden; background: #f47700; color: #fff; border: 0; border-radius: 1.2vh; font: 600 2.9vh var(--rf-f); letter-spacing: .02em; padding: 1.6vh 2vw;
+.rf-go { position: relative; overflow: hidden; background: #f47700; color: #fff; border: 0; border-radius: 1.2vh; font: 700 3vh var(--rf-f); letter-spacing: .06em; text-transform: uppercase; padding: 1.6vh 2vw;
   cursor: pointer; box-shadow: 0 .5vh 0 #c45f00, 0 1vh 2vh rgba(244,119,0,.3); transition: transform .12s, box-shadow .12s, background .2s; }
 .rf-go:hover { background: #ff8410; } .rf-go:active { transform: translateY(.4vh); box-shadow: 0 .1vh 0 #c45f00, 0 .5vh 1vh rgba(244,119,0,.3); }
 .rf-go:focus-visible { outline: 3px solid #3369e8; outline-offset: 3px; }
@@ -1949,7 +1949,7 @@ body.rfbody { --rf-f: 'RF Fredoka', 'Fredoka', 'Roboto Flex', system-ui, sans-se
 .rf-tot { margin: 0; color: #9a948a; font: 400 1.9vh var(--rf-f); }
 @media (max-aspect-ratio: 1/1) {
   body.rfbody { overflow: auto; } #rf { height: auto; min-height: 100vh; padding: 16px; }
-  .rf-h { flex-direction: column; align-items: flex-start; } .rf-h small { font-size: 15px; } .rf-h h1 { font-size: 34px; }
+  .rf-h { flex-direction: column; align-items: flex-start; } .rf-h small { font-size: 15px; } .rf-h h1 { font-size: 27px; }
   .rf-dots { justify-content: flex-start; max-width: none; } .rf-dots i { width: 22px; height: 30px; border-radius: 5px; }
   .rf-main { grid-template-columns: 1fr; gap: 20px; } .rf-wheel { max-height: none; width: min(calc(100% - 24px), 62vh); justify-self: start; }
   .rf-arrow { right: -26px; width: 48px; height: 32px; } .rf-side { max-height: none; }
@@ -1961,10 +1961,10 @@ body.rfbody { --rf-f: 'RF Fredoka', 'Fredoka', 'Roboto Flex', system-ui, sans-se
 .rfm.out { animation: rfmOut .25s ease forwards; }
 .rfm-conf { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .rfm-box { position: relative; background: #fff; border-radius: 2vh; overflow: hidden; width: min(92vw, 78vh); box-shadow: 0 3vh 8vh rgba(0,0,0,.4); animation: rfmPop .6s cubic-bezier(.2,1.5,.4,1); }
-.rfm-h { padding: 2.2vh 2.4vw; font: 600 3.6vh/1.1 var(--rf-f); text-align: center; }
+.rfm-h { padding: 2.2vh 2.4vw; font: var(--rf-dw) 3.4vh/1.1 var(--rf-d); text-transform: uppercase; letter-spacing: .03em; text-align: center; }
 .rfm-b { padding: 3.6vh 2.4vw 3.4vh; text-align: center; color: #1d1d1d; }
 .rfm-b small { display: block; color: #8a847b; font: 500 2.4vh var(--rf-f); }
-.rfm-name { display: block; font: 700 9vh/1.05 var(--rf-f); margin: 1.4vh 0 1.6vh; word-break: break-word; color: #141414; }
+.rfm-name { display: block; font: var(--rf-dw) 8.6vh/1.1 var(--rf-d); margin: 1.4vh 0 1.6vh; word-break: break-word; color: #141414; }
 .rfm-name span { display: inline-block; animation: rfLetter .55s cubic-bezier(.2,1.6,.4,1) both; }
 .rfm-b p { margin: 0 0 3vh; color: #6f6a62; font: 400 2.2vh var(--rf-f); }
 .rfm-ok { background: #141414; color: #fff; border: 0; border-radius: 1.2vh; font: 600 2.6vh var(--rf-f); padding: 1.4vh 4vw; cursor: pointer; transition: transform .12s, background .2s; }

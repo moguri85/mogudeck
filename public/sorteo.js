@@ -7,7 +7,10 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
   const COLORS = ['#3369e8', '#d50f25', '#eeb211', '#009925'];
-  const TAU = Math.PI * 2, FONT = '"RF Fredoka", "Fredoka", "Roboto Flex", Arial, sans-serif';
+  const TAU = Math.PI * 2;
+  // Fuentes de la ruleta: las mismas que el resto de la pantalla (variables CSS)
+  const fv = (k, d) => (getComputedStyle(document.body).getPropertyValue(k) || '').trim() || d;
+  const FONT = fv('--rf-f', 'sans-serif'), DISP = fv('--rf-d', 'serif'), DW = fv('--rf-dw', '700');
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let v = null, seen = -1, rot = -Math.PI / 2, wheelNow = [], modal = null, audio = null;
   let spin = null, glow = null, flap = 0, lastSeg = -1, lastT = performance.now();
@@ -54,14 +57,14 @@
       x.save(); x.translate(r, r); x.rotate(s.a + s.sweep / 2);
       const maxW = R * 0.93 - hub * 1.35, chord = Math.min(R * 0.5 * s.sweep * 1.15, r * 0.1);
       const name = s.w.n.length > 22 ? s.w.n.slice(0, 21) + '…' : s.w.n, extra = s.w.t > 1 ? `  ×${s.w.t}` : '';
-      const fs = fitText(x, name + extra, maxW, chord, 600);
+      const fs = fitText(x, name + extra, maxW, chord, 700);
       x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillStyle = textOn(s.col);
       if (textOn(s.col) === '#fff') { x.shadowColor = 'rgba(0,0,0,.28)'; x.shadowBlur = fs * 0.12; x.shadowOffsetY = fs * 0.05; }
       const xr = R * 0.93;
       if (extra) {
-        x.font = `500 ${fs * 0.78}px ${FONT}`; const ew = x.measureText(extra).width; x.globalAlpha = 0.85; x.fillText(extra, xr, fs * 0.04); x.globalAlpha = 1;
-        x.font = `600 ${fs}px ${FONT}`; x.fillText(name, xr - ew, 0);
-      } else { x.font = `600 ${fs}px ${FONT}`; x.fillText(name, xr, 0); }
+        x.font = `600 ${fs * 0.78}px ${FONT}`; const ew = x.measureText(extra).width; x.globalAlpha = 0.85; x.fillText(extra, xr, fs * 0.04); x.globalAlpha = 1;
+        x.font = `700 ${fs}px ${FONT}`; x.fillText(name, xr - ew, 0);
+      } else { x.font = `700 ${fs}px ${FONT}`; x.fillText(name, xr, 0); }
       x.restore();
     });
     // Oscurece los demás cuando sale el ganador
@@ -83,12 +86,12 @@
     x.beginPath(); x.arc(r, r, hub * 0.86, 0, TAU); x.lineWidth = Math.max(1, r * 0.006); x.strokeStyle = 'rgba(244,119,0,.9)'; x.stroke();
     if (staff && !busy() && left() > 0) {
       const k = calm ? 1 : 1 + 0.06 * Math.sin(performance.now() / 260);
-      x.save(); x.translate(r, r); x.scale(k, k); x.fillStyle = '#f47700'; x.font = `700 ${hub * 0.42}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GIRA', 0, hub * 0.03); x.restore();
+      x.save(); x.translate(r, r); x.scale(k, k); x.fillStyle = '#f47700'; x.font = `${DW} ${hub * 0.36}px ${DISP}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GIRA', 0, hub * 0.03); x.restore();
     } else if (v) {
       const n = Math.max(0, left() + (spin || glow ? 1 : 0));
       x.fillStyle = '#333'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = `700 ${hub * 0.6}px ${FONT}`; x.fillText(String(n), r, r - hub * 0.12);
-      x.font = `500 ${hub * 0.2}px ${FONT}`; x.fillStyle = '#888'; x.fillText(n === 1 ? 'QUEDA' : 'QUEDAN', r, r + hub * 0.42);
+      x.font = `${DW} ${hub * 0.6}px ${DISP}`; x.fillText(String(n), r, r - hub * 0.12);
+      x.font = `600 ${hub * 0.22}px ${FONT}`; x.fillStyle = '#888'; x.fillText(n === 1 ? 'QUEDA' : 'QUEDAN', r, r + hub * 0.42);
     }
   }
   // Trozo bajo la flecha (a la derecha, ángulo 0)
