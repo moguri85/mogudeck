@@ -374,6 +374,7 @@ r.get('/:id', (req, res) => {
     <nav class="actions-links" aria-label="Enlaces del evento">
       <a href="/commander/${ev.id}" target="_blank">Página pública</a>
       <a href="/tv/c${ev.id}" target="_blank">TV</a>
+      <form method="post" action="/admin/sorteo/nuevo" class="inline"><input type="hidden" name="ref" value="c:${ev.id}"><button class="link">Sorteo de sobres</button></form>
       <a href="${base(ev)}/imprimir" target="_blank">Imprimir mesas</a>
       ${ev.status === 'setup' ? html`<a href="${base(ev)}/checkin-qr" target="_blank">QR de check-in</a>` : ''}
       <a href="/qr.svg?d=${encodeURIComponent(pub)}" target="_blank">QR</a>

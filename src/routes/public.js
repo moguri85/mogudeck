@@ -965,6 +965,19 @@ r.post('/commander/:id/valor', (req, res) => {
     overBracket: !!(ev.bracket_max && br && br > Math.max(ev.bracket_max, 2)) });
 });
 
+// Sorteo de sobres: pantalla con la ruleta (para la tele) y sus datos. El staff con sesión puede girar desde aquí
+r.get('/sorteo/:id(\\d+).json', (req, res) => {
+  const v = require('../raffle').view(Number(req.params.id));
+  if (!v) return res.status(404).json({ error: 'no encontrado' });
+  res.set('Cache-Control', 'no-store').json(v);
+});
+r.get('/sorteo/:id(\\d+)', (req, res) => {
+  const v = require('../raffle').view(Number(req.params.id));
+  if (!v) return res.status(404).send(String(publicPage('No encontrado', html`<p>Sorteo no encontrado.</p>`)));
+  const s = settings();
+  res.send(String(html`${head(v.title, s)}<body class="tv rfbody"><div id="rf" data-id="${v.id}" data-staff="${req.user ? '1' : '0'}"></div>
+    <script src="/static/sorteo.js"></script></body></html>`));
+});
 // Pantalla de TV
 r.get(['/tv', '/tv/:id'], (req, res) => {
   const s = settings();

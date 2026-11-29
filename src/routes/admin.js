@@ -64,6 +64,7 @@ r.use('/', require('./calendario-admin'));
 r.use('/', require('./riftbound-admin'));
 r.use('/', require('./magic-admin'));
 r.use('/', require('./auditoria-admin'));
+r.use('/', require('./sorteo-admin'));
 
 // ---------------- Inicio ----------------
 r.get('/', (req, res) => {
@@ -182,6 +183,7 @@ r.get('/torneos/:id', (req, res) => {
       <a class="btn ghost" href="${u.view}" target="_blank" rel="noopener">Página Melee ↗</a>`}
       <a class="btn ghost" href="/t/${t.id}" target="_blank">Página pública</a>
       <a class="btn ghost" href="/tv/${t.id}" target="_blank">TV</a>
+      <form method="post" action="/admin/sorteo/nuevo" class="inline"><input type="hidden" name="ref" value="t:${t.id}"><button class="btn ghost">Sorteo de sobres</button></form>
       <a class="btn ghost" href="/admin/torneos/${t.id}/cartel" target="_blank">Cartel + QR</a>
       <a class="btn ghost" href="/admin/torneos/${t.id}/imagen">Imagen resultados</a>
       ${feature('prizes') ? html`<a class="btn ghost" href="/admin/premios?players=${snap.players.total || ''}&price=${price != null ? price / 100 : ''}">Calcular premios</a>` : ''}

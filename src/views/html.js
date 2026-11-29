@@ -103,6 +103,7 @@ const NAV = [
   ['/admin/torneos', 'Torneos', 'staff'],
   ['/admin/commander', 'Commander', 'staff'],
   ['/admin/auditoria', 'Auditoría', 'staff'],
+  ['/admin/sorteo', 'Sorteos', 'staff'],
   ['/admin/plantillas', 'Plantillas', 'staff'],
   ['/admin/qr', 'QR y mesas', 'staff'],
   ['/admin/premios', 'Premios y rondas', 'staff', 'prizes'],

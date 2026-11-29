@@ -1,0 +1,90 @@
+'use strict';
+// Sorteo de sobres: configurar (sobres, reglas de tickets), tocar tickets a mano, girar, deshacer e histórico
+const express = require('express');
+const RF = require('../raffle');
+const { html, adminPage } = require('../views/html');
+const config = require('../config');
+
+const r = express.Router();
+const when = ms => new Date(ms).toLocaleString('es-ES', { timeZone: config.tz, day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+const back = (res, id, msg, err = false) => res.redirect(`/admin/sorteo/${id}?${err ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
+
+// Histórico y sorteos
+r.get('/sorteo', (req, res) => {
+  const h = RF.history();
+  res.send(String(adminPage(req, 'Sorteos de sobres', html`
+    <section class="panel"><p class="small muted">El sorteo se abre desde cada torneo (botón «Sorteo de sobres» en su página del admin). Aquí está el histórico de premios.</p>
+      ${h.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Sorteo</th><th>Premio</th><th>Para</th></tr></thead><tbody>
+        ${h.map(d => html`<tr><td class="nowrap">${when(d.at)}</td><td><a href="/admin/sorteo/${d.raffle_id}">${d.title}</a></td><td>${d.prize || 'Sobre'} ${d.n}</td><td><b>${d.name}</b> <small class="muted">(tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'})</small></td></tr>`)}
+      </tbody></table></div>` : html`<p class="muted">Aún no se ha sorteado nada.</p>`}</section>`)));
+});
+r.post('/sorteo/nuevo', (req, res) => {
+  const ref = String(req.body.ref || '');
+  if (!/^(c|t):\d+$/.test(ref)) return res.redirect('/admin/sorteo?err=' + encodeURIComponent('Torneo no válido'));
+  const ex = RF.forRef(ref).find(x => x.status !== 'done');
+  if (ex && !req.body.otro) return res.redirect(`/admin/sorteo/${ex.id}`);
+  try { res.redirect(`/admin/sorteo/${RF.create(ref, req.user && req.user.username)}`); } catch (e) { res.redirect('/admin/sorteo?err=' + encodeURIComponent(e.message)); }
+});
+r.get('/sorteo/:id(\\d+)', (req, res) => {
+  const id = Number(req.params.id), rf = RF.get(id);
+  if (!rf) return res.redirect('/admin/sorteo');
+  const src = RF.source(rf.ref) || {};
+  const rules = RF.rulesOf(rf), es = RF.entries(id), ds = RF.draws(id), st = ds.length > 0;
+  const pool = es.filter(e => !e.excluded && e.tickets > 0), total = pool.reduce((n, e) => n + e.tickets, 0);
+  res.send(String(adminPage(req, rf.title, html`
+    <p>${src.href ? html`<a href="${src.href}">← ${src.name}</a> · ` : ''}<a href="/admin/sorteo">Histórico de sorteos</a></p>
+    <section class="panel rf-top">
+      <div><b class="rf-big">${ds.length} / ${rf.packs}</b> ${rf.prize || 'sobres'} sorteados · ${pool.length} jugadores con ${total} tickets</div>
+      <div class="rf-acts"><a class="jbtn" href="/admin/sorteo/${id}/pantalla" target="_blank">Abrir la ruleta para girar (en la tele) ↗</a>
+        ${ds.length < rf.packs ? html`<form method="post" action="/admin/sorteo/${id}/girar" class="inline"><button class="btn">Girar aquí</button></form>` : ''}
+        ${ds.length ? html`<form method="post" action="/admin/sorteo/${id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer la última tirada? El ganador recupera sus tickets.')"><button class="btn ghost">Deshacer la última tirada</button></form>` : ''}</div>
+      <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.</p>
+    </section>
+    ${ds.length ? html`<section class="panel"><h2>Premios</h2><ol class="rf-wins">${ds.map(d => html`<li><b>${d.name}</b> <small class="muted">· ${when(d.at)} · tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'}${d.by_user ? ` · giró ${d.by_user}` : ''}</small></li>`)}</ol></section>` : ''}
+    <section class="panel"><h2>Configuración</h2>
+      <form method="post" action="/admin/sorteo/${id}/config" class="aform rf-cfg">
+        <div class="grid2"><label>Sobres a sortear<input name="packs" type="number" min="1" max="200" value="${rf.packs}" required></label>
+          <label>Qué se sortea (opcional)<input name="prize" value="${rf.prize || ''}" placeholder="sobre" maxlength="60"></label></div>
+        <fieldset><legend>Tickets: 1 por jugador y además…</legend>
+          ${Object.entries(RF.RULES).map(([k, d]) => html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
+            <label class="rf-n">+<input type="number" name="n_${k}" min="0" max="20" value="${rules[k].n}"> ${d.help}</label></div>`)}</fieldset>
+        ${st ? html`<p class="small warn">El sorteo ya ha empezado: cambiar las reglas ya no recalcula los tickets (tócalos a mano abajo).</p>` : ''}
+        <button class="jbtn">Guardar${st ? '' : ' y recalcular tickets'}</button></form></section>
+    <section class="panel"><h2>Jugadores y tickets</h2>
+      <p class="small muted">Puedes cambiar los tickets de cualquiera o dejarlo fuera. Lo que toques a mano no se pisa al recalcular.</p>
+      <div class="tablewrap"><table class="tbl rf-tbl"><thead><tr><th>Jugador</th><th class="num">Por reglas</th><th class="num">Tickets</th><th class="num">Premios</th><th></th></tr></thead><tbody>
+        ${es.map(e => html`<tr class="${e.excluded ? 'dim' : ''}"><td>${e.name}${e.manual ? html` <small class="pill">a mano</small>` : ''}</td><td class="num">${e.ekey.startsWith('x:') ? '—' : `1 + ${e.auto}`}</td>
+          <td class="num"><form method="post" action="/admin/sorteo/${id}/tickets" class="rf-tk"><input type="hidden" name="k" value="${e.ekey}">
+            <input type="number" name="tickets" min="0" max="999" value="${e.tickets}" aria-label="Tickets de ${e.name}">
+            <label class="check-inline small"><input type="checkbox" name="fuera" value="1" ${e.excluded ? 'checked' : ''}> fuera</label><button class="btn small ghost">Guardar</button></form></td>
+          <td class="num">${e.wins || ''}</td><td></td></tr>`)}
+      </tbody></table></div>
+      <form method="post" action="/admin/sorteo/${id}/persona" class="aform rf-add"><label>Añadir a alguien que no está<input name="name" maxlength="40" placeholder="Nombre"></label>
+        <label>Tickets<input name="tickets" type="number" min="1" max="99" value="1"></label><button class="btn">Añadir</button></form>
+      ${!st ? html`<form method="post" action="/admin/sorteo/${id}/recalcular" class="inline"><button class="btn small ghost">Recalcular con el torneo</button></form>` : ''}
+      <form method="post" action="/admin/sorteo/${id}/borrar" class="inline" onsubmit="return confirm('¿Borrar este sorteo y sus premios?')"><button class="btn small ghost danger">Borrar sorteo</button></form>
+    </section>`)));
+});
+const wrap = fn => (req, res) => { const id = Number(req.params.id); try { const msg = fn(id, req); back(res, id, msg || 'Hecho'); } catch (e) { back(res, id, e.message, true); } };
+r.post('/sorteo/:id(\\d+)/config', wrap((id, req) => { RF.saveConfig(id, req.body || {}); return 'Guardado'; }));
+r.post('/sorteo/:id(\\d+)/recalcular', wrap(id => { RF.recalc(id); return 'Tickets recalculados'; }));
+r.post('/sorteo/:id(\\d+)/tickets', wrap((id, req) => { RF.setTickets(id, String(req.body.k || ''), req.body.tickets, !!req.body.fuera); return 'Tickets guardados'; }));
+r.post('/sorteo/:id(\\d+)/persona', wrap((id, req) => { RF.addPerson(id, req.body.name, req.body.tickets); return 'Añadido'; }));
+r.post('/sorteo/:id(\\d+)/deshacer', wrap(id => { RF.undo(id); return 'Tirada deshecha'; }));
+r.post('/sorteo/:id(\\d+)/girar', (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const d = RF.spin(id, req.user && req.user.username);
+    if (req.get('accept') && req.get('accept').includes('json')) return res.json({ ok: true, draw: d });
+    back(res, id, `${d.prize || 'Sobre'} ${d.n}: ${d.name}`);
+  } catch (e) { if (req.get('accept') && req.get('accept').includes('json')) return res.status(400).json({ error: e.message }); back(res, id, e.message, true); }
+});
+// La misma pantalla de la ruleta, pero con el botón de girar (aquí sí llega la sesión del staff)
+r.get('/sorteo/:id(\\d+)/pantalla', (req, res) => {
+  const v = RF.view(Number(req.params.id)); if (!v) return res.redirect('/admin/sorteo');
+  const { head } = require('../views/html'), { settings } = require('../db');
+  res.send(String(html`${head(v.title, settings())}<body class="tv rfbody"><div id="rf" data-id="${v.id}" data-staff="1"></div><script src="/static/sorteo.js"></script></body></html>`));
+});
+r.post('/sorteo/:id(\\d+)/borrar', (req, res) => { const rf = RF.get(Number(req.params.id)); RF.remove(Number(req.params.id)); const s = rf && RF.source(rf.ref); res.redirect(s && s.href ? s.href : '/admin/sorteo'); });
+
+module.exports = r;
