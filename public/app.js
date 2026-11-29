@@ -244,7 +244,7 @@ MT.on(root => root.querySelectorAll('form[data-places]').forEach(f => {
   const B = window.__BASE || '';
   const here = location.pathname.replace(B, '') || '/';
   const q = location.search;
-  const cmdPage = /^\/commander\//.test(here) || /juego=commander/.test(q);
+  const cmdPage = /^\/commander\//.test(here) || (here === '/' && /juego=commander/.test(q)); // en Meta o Mazo con ?juego=commander manda su propia pestaña
   document.querySelectorAll('.jnav a[data-nav], .tabbar a[data-nav]').forEach(a => {
     const [p, s] = a.dataset.nav.split('?');
     const match = s ? cmdPage

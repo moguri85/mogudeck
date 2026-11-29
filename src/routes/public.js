@@ -571,7 +571,7 @@ function metaCommander(req, games) {
   const days = [30, 90, 365].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
   const mp = require('../community').metaPrice(days);
   const eur = c => money(c);
-  const row = (x, i) => html`<a class="rrow mprow" href="${x.href}"><span class="r-date">${i + 1}</span><span class="r-name"><b>${x.deck || 'Sin nombre'}</b><small class="muted"> · ${x.name} · ${x.event}</small></span>
+  const row = (x, i) => html`<a class="rrow mprow" href="${x.href}"><span class="r-date">${i + 1}</span><span class="r-name"><b>${x.deck || 'Sin nombre'}</b><small class="muted">${x.name} · ${x.event}</small></span>
     <span class="r-win">${x.champion ? html`${TR} campeón` : `${x.pods} ${x.pods === 1 ? 'mesa ganada' : 'mesas ganadas'}`}</span><span class="r-pl"><b>${eur(x.v)}</b></span></a>`;
   const share = h => (h.n ? Math.round(h.w * 100 / h.n) / 100 : 0);
   return String(publicPage('Precio del meta', html`

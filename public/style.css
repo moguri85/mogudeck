@@ -2187,3 +2187,24 @@ body.public.lfcas .lf-setup .jbtn { border-radius: 999px; font: 500 19px var(--d
 body.public.lfcas .lf-join { border-top: 1px solid var(--line, #e5e5e5); padding-top: 16px; }
 body.public.lfcas .lf-join button { border-radius: 999px; }
 body.public.lfcas .lf-join input { min-width: 0; width: 100%; } body.public.lfcas .lf-join span { min-width: 0; }
+/* Meta de Commander: filas de mazos (puesto · mazo y jugador · mesas ganadas · precio) */
+.results .rrow.mprow { grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 4px 14px; }
+.results .rrow.mprow .r-date { display: block; color: var(--muted); font: 500 15px var(--display); }
+.results .rrow.mprow .r-name { grid-column: 2; min-width: 0; }
+.results .rrow.mprow .r-name small { display: inline; }
+.results .rrow.mprow .r-pl { display: block; text-align: right; white-space: nowrap; }
+@media (max-width: 860px) {
+  .results .rrow.mprow { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  .results .rrow.mprow .r-date { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  .results .rrow.mprow .r-name { grid-column: 2; grid-row: 1; }
+  .results .rrow.mprow .r-win { grid-column: 2; grid-row: 2; font-size: 14px; }
+  .results .rrow.mprow .r-pl { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+}
+.results .rrow.mprow .r-name small::before { content: ' · '; }
+.results .rrow.mprow .r-win { display: block; }
+@media (max-width: 860px) {
+  .results .rrow.mprow .r-name b, .results .rrow.mprow .r-name small { display: block; }
+  .results .rrow.mprow .r-name small::before { content: none; }
+  .results .rrow.mprow .r-win { color: var(--naranja-ink, #8a3c00); }
+  .results .rrow.mprow .r-pl b { font-size: 16px; color: var(--ink); }
+}
