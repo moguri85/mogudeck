@@ -476,7 +476,7 @@
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
-        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Arrastra hasta otro jugador (o al centro: a todos los rivales), o toca">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
+        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Toca para apuntar daño o un efecto. También puedes arrastrar desde cualquier parte del panel hasta otro jugador">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
@@ -720,6 +720,7 @@
   window.addEventListener('orientationchange', () => setTimeout(sizeVars, 150));
 
   function render() {
+    if (drag && drag.moved) { drag.pending = true; return; } // a mitad de arrastrar no se repinta (se perdería la flecha)
     // Si se está escribiendo en un campo, se conserva al repintar (llegan cambios en directo mientras tanto)
     const ae = document.activeElement;
     if (ae && ae.name && root.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
@@ -803,59 +804,74 @@
     svg.querySelector('path.h').setAttribute('d', `M${x1},${y1} L${x1 - ux * hs + px * w},${y1 - uy * hs + py * w} Q${x1 - ux * hs * 0.7},${y1 - uy * hs * 0.7} ${x1 - ux * hs - px * w},${y1 - uy * hs - py * w} Z`);
     svg.classList.toggle('lfhot', hot);
   }
-  // Arrastrar desde ⚔ hasta otro jugador (o al centro: a todos los rivales); tocar sin arrastrar abre la hoja
-  function bindDrag() {
-    const NS = 'http://www.w3.org/2000/svg';
-    root.querySelectorAll('[data-atk]').forEach(b => {
-      b.onpointerdown = e => {
-        if (e.button > 0) return;
-        e.preventDefault();
-        const from = Number(b.dataset.atk), r0 = b.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
-        let moved = false, over = null, svg = null, line = null, hl = null;
-        try { b.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
-        const grid = root.querySelector('.lf-grid');
-        const targetAt = (x, y) => {
-          const el = document.elementFromPoint(x, y), pe = el && el.closest('.lf-p[data-pid]');
-          if (pe && Number(pe.dataset.pid) !== from) { const p = byPid(pe.dataset.pid); return p && !p.out ? { to: p.id, el: pe } : null; }
-          const g = grid.getBoundingClientRect(), cx = g.left + g.width / 2, cy = g.top + g.height / 2;
-          return Math.hypot(x - cx, y - cy) < Math.min(g.width, g.height) * 0.2 ? { to: 'opps', el: null } : null;
-        };
-        const move = ev => {
-          if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 14) return;
-          if (!moved) {
-            moved = true;
-            // Flecha curva: trazo con degradado y borde oscuro, punta propia, círculo en el origen y un brillo que avanza
-            svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'lf-arrowsvg');
-            svg.innerHTML = `<defs><linearGradient id="lfag" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb35c" stop-opacity=".55"/><stop offset="1" stop-color="#f47700"/></linearGradient>
-              <filter id="lfglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-              <path class="o" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="13" stroke-linecap="round"/>
-              <path class="m" fill="none" stroke="url(#lfag)" stroke-width="8" stroke-linecap="round" filter="url(#lfglow)"/>
-              <path class="f" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 18"/>
-              <circle class="s" r="9" fill="#f47700" stroke="#141414" stroke-width="3"/>
-              <path class="h" fill="#f47700" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>`;
-            document.body.appendChild(svg); line = svg;
-            root.classList.add('lf-dragging');
-          }
-          over = targetAt(ev.clientX, ev.clientY);
-          drawArrow(svg, x0, y0, ev.clientX, ev.clientY, !!over);
-          root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
-          if (over && over.el) over.el.classList.add('lf-drop');
-          root.classList.toggle('lf-dropall', !!over && over.to === 'opps');
-        };
-        const end = ev => {
-          b.removeEventListener('pointermove', move);
-          if (svg) svg.remove();
-          root.classList.remove('lf-dragging', 'lf-dropall');
-          root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
-          if (ev.type === 'pointercancel') return;
-          if (!moved) openFx(from, null);
-          else if (over) openFx(from, over.to);
-        };
-        b.addEventListener('pointermove', move);
-        b.addEventListener('pointerup', end, { once: true });
-        b.addEventListener('pointercancel', end, { once: true });
-      };
+  // Arrastrar desde cualquier parte de un panel hasta otro jugador (o al centro: a todos los rivales).
+  // Los movimientos se siguen en toda la ventana y cualquier forma de soltar (o perder el dedo) quita la flecha.
+  let drag = null;
+  function dragEnd(ev, cancel) {
+    const d = drag; if (!d) return;
+    drag = null;
+    window.removeEventListener('pointermove', dragMove);
+    window.removeEventListener('pointerup', dragUp);
+    window.removeEventListener('pointercancel', dragCancel);
+    if (d.svg) d.svg.remove();
+    document.querySelectorAll('.lf-arrowsvg').forEach(x => x.remove()); // por si quedó alguna
+    root.classList.remove('lf-dragging', 'lf-dropall');
+    root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
+    if (d.moved) {
+      // El clic que llega justo al soltar no debe pulsar nada
+      const stop = e => { e.stopPropagation(); e.preventDefault(); };
+      window.addEventListener('click', stop, true); setTimeout(() => window.removeEventListener('click', stop, true), 80);
+      if (!cancel && d.over) { openFx(d.from, d.over.to); return; }
+    }
+    if (d.pending) render();
+  }
+  const dragCancel = ev => dragEnd(ev, true);
+  const dragUp = ev => dragEnd(ev, false);
+  function dragTarget(x, y, from) {
+    const el = document.elementFromPoint(x, y), pe = el && el.closest('.lf-p[data-pid]');
+    if (pe && Number(pe.dataset.pid) !== from) { const p = byPid(pe.dataset.pid); return p && !p.out ? { to: p.id, el: pe } : null; }
+    const grid = root.querySelector('.lf-grid'); if (!grid) return null;
+    const g = grid.getBoundingClientRect(), cx = g.left + g.width / 2, cy = g.top + g.height / 2;
+    return Math.hypot(x - cx, y - cy) < Math.min(g.width, g.height) * 0.2 ? { to: 'opps', el: null } : null;
+  }
+  function dragMove(ev) {
+    const d = drag; if (!d || ev.pointerId !== d.pid) return;
+    if (!d.moved) {
+      if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 18) return;
+      d.moved = true; stepStop(false); // si empezó sobre + o −, ya no cuenta como toque
+      const NS = 'http://www.w3.org/2000/svg';
+      d.svg = document.createElementNS(NS, 'svg'); d.svg.setAttribute('class', 'lf-arrowsvg');
+      d.svg.innerHTML = `<defs><linearGradient id="lfag" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb35c" stop-opacity=".55"/><stop offset="1" stop-color="#f47700"/></linearGradient>
+        <filter id="lfglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+        <path class="o" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="13" stroke-linecap="round"/>
+        <path class="m" fill="none" stroke="url(#lfag)" stroke-width="8" stroke-linecap="round" filter="url(#lfglow)"/>
+        <path class="f" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 18"/>
+        <circle class="s" r="9" fill="#f47700" stroke="#141414" stroke-width="3"/>
+        <path class="h" fill="#f47700" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>`;
+      document.body.appendChild(d.svg);
+      root.classList.add('lf-dragging');
+    }
+    ev.preventDefault();
+    d.over = dragTarget(ev.clientX, ev.clientY, d.from);
+    drawArrow(d.svg, d.x0, d.y0, ev.clientX, ev.clientY, !!d.over);
+    root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
+    if (d.over && d.over.el) d.over.el.classList.add('lf-drop');
+    root.classList.toggle('lf-dropall', !!d.over && d.over.to === 'opps');
+  }
+  if (BETA) {
+    root.addEventListener('pointerdown', e => {
+      if (drag || e.button > 0 || !st || st.done || arrange || fx || summary || sheet || hist || turnSheet || !mine()) return;
+      if (e.target.closest('.lf-sheet, .lf-bar, .lf-menu, .lf-kill, .lf-out, .lf-cpass, .lf-cur')) return;
+      const pe = e.target.closest('.lf-p[data-pid]'); if (!pe) return;
+      const p = byPid(pe.dataset.pid); if (!p || p.out) return;
+      drag = { from: p.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, over: null, svg: null, pending: false };
+      window.addEventListener('pointermove', dragMove, { passive: false });
+      window.addEventListener('pointerup', dragUp);
+      window.addEventListener('pointercancel', dragCancel);
     });
+    window.addEventListener('blur', () => dragEnd(null, true));
+    document.addEventListener('visibilitychange', () => dragEnd(null, true));
+    root.classList.add('lf-beta');
   }
   // ---------- Resumen de la partida ----------
   function summaryView() {
@@ -1022,7 +1038,7 @@
     on('[data-close-art]', () => { artSheet = null; cmdMsg = null; render(); });
     on('[data-hist]', () => { hist = []; render(); loadHist(); });
     if (BETA) {
-      bindDrag();
+      on('[data-atk]', b => openFx(Number(b.dataset.atk), null));
       on('[data-fxset]', b => { const k = b.dataset.fxset, v = b.dataset.v; fx[k] = k === 'slot' ? Number(v) : k === 'from' ? Number(v) : k === 'to' ? (v === 'opps' || v === 'all' ? v : Number(v)) : v; if (k === 'type' && v === 'pay') fx.to = fx.from; render(); });
       on('[data-fxn]', b => { fx.n = Math.max(1, Math.min(99, fx.n + Number(b.dataset.fxn))); render(); });
       on('[data-fxq]', b => { fx.n = Number(b.dataset.fxq); render(); });

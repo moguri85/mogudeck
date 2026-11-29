@@ -2127,3 +2127,4 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 @media (min-width: 640px) { .lf-fxcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; } .lf-fxn { margin-top: 4px; } }
 .lf-sum .lf-chart { max-height: 42vh; }
 .lf-fxpv { background: #f2f0ec; color: #222; } .lf-fxpv li span { color: #666; }
+.lf-beta .lf-p { touch-action: none; }
