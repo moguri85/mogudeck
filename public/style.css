@@ -2092,7 +2092,13 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 /* Contador (versión de pruebas): ⚔ para arrastrar daño, hoja de efectos y resumen */
 .lf-atk { touch-action: none; cursor: grab; font-size: 16px !important; min-width: 42px; background: #141414 !important; color: #f47700 !important; border: 2px solid #f47700 !important; }
 .lf-atk:active { cursor: grabbing; }
-.lf-arrowsvg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.lf-arrowsvg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; overflow: visible; }
+.lf-arrowsvg path.f { animation: lfflow .6s linear infinite; }
+.lf-arrowsvg circle.s { animation: lfpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.lf-arrowsvg.lfhot path.m { stroke-width: 10; } .lf-arrowsvg.lfhot path.h { fill: #ff8a1f; }
+@keyframes lfflow { to { stroke-dashoffset: -20; } }
+@keyframes lfpulse { 50% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .lf-arrowsvg path.f, .lf-arrowsvg circle.s { animation: none; } }
 .lf-dragging .lf-p { transition: box-shadow .1s; }
 .lf-p.lf-drop { box-shadow: inset 0 0 0 5px #f47700, 0 0 0 4px rgba(244,119,0,.5) !important; }
 .lf-dropall .lf-grid::after { content: 'A todos los rivales'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; background: #f47700; color: #141414; font: 800 16px var(--font); padding: 14px 18px; border-radius: 99px; box-shadow: 0 0 0 8px rgba(244,119,0,.3); pointer-events: none; }

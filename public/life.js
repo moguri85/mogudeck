@@ -787,6 +787,22 @@
     fx = null;
     act(b, () => { window.LifeFx.run(st, plan, 1); pendingFx = plan; for (const c of plan.changes) { const p = byPid(c.pid); if (p && p.life > 0) dismissed.delete(p.id); } if (navigator.vibrate) navigator.vibrate(20); });
   }
+  // Curva suave del origen al dedo (se dobla hacia un lado según la distancia) con la punta orientada al final
+  function drawArrow(svg, x0, y0, x1, y1, hot) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+    const bend = Math.min(80, len * 0.22), nx = -dy / len, ny = dx / len;
+    const cx = (x0 + x1) / 2 + nx * bend, cy = (y0 + y1) / 2 + ny * bend;
+    // La curva acaba un poco antes para que la punta no la tape
+    const tx = x1 - cx, ty = y1 - cy, tl = Math.hypot(tx, ty) || 1, ux = tx / tl, uy = ty / tl;
+    const hs = hot ? 26 : 22, ex = x1 - ux * hs * 0.6, ey = y1 - uy * hs * 0.6;
+    const d = `M${x0},${y0} Q${cx},${cy} ${ex},${ey}`;
+    svg.querySelectorAll('path.o, path.m, path.f').forEach(p => p.setAttribute('d', d));
+    const g = svg.querySelector('linearGradient'); g.setAttribute('x1', x0); g.setAttribute('y1', y0); g.setAttribute('x2', x1); g.setAttribute('y2', y1);
+    const s = svg.querySelector('circle.s'); s.setAttribute('cx', x0); s.setAttribute('cy', y0);
+    const px = -uy, py = ux, w = hs * 0.62;
+    svg.querySelector('path.h').setAttribute('d', `M${x1},${y1} L${x1 - ux * hs + px * w},${y1 - uy * hs + py * w} Q${x1 - ux * hs * 0.7},${y1 - uy * hs * 0.7} ${x1 - ux * hs - px * w},${y1 - uy * hs - py * w} Z`);
+    svg.classList.toggle('lfhot', hot);
+  }
   // Arrastrar desde ⚔ hasta otro jugador (o al centro: a todos los rivales); tocar sin arrastrar abre la hoja
   function bindDrag() {
     const NS = 'http://www.w3.org/2000/svg';
@@ -808,13 +824,20 @@
           if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 14) return;
           if (!moved) {
             moved = true;
+            // Flecha curva: trazo con degradado y borde oscuro, punta propia, círculo en el origen y un brillo que avanza
             svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'lf-arrowsvg');
-            svg.innerHTML = '<defs><marker id="lfah" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#f47700"/></marker></defs><line stroke="#f47700" stroke-width="6" stroke-linecap="round" marker-end="url(#lfah)"/>';
-            document.body.appendChild(svg); line = svg.querySelector('line');
+            svg.innerHTML = `<defs><linearGradient id="lfag" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb35c" stop-opacity=".55"/><stop offset="1" stop-color="#f47700"/></linearGradient>
+              <filter id="lfglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+              <path class="o" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="13" stroke-linecap="round"/>
+              <path class="m" fill="none" stroke="url(#lfag)" stroke-width="8" stroke-linecap="round" filter="url(#lfglow)"/>
+              <path class="f" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 18"/>
+              <circle class="s" r="9" fill="#f47700" stroke="#141414" stroke-width="3"/>
+              <path class="h" fill="#f47700" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>`;
+            document.body.appendChild(svg); line = svg;
             root.classList.add('lf-dragging');
           }
-          line.setAttribute('x1', x0); line.setAttribute('y1', y0); line.setAttribute('x2', ev.clientX); line.setAttribute('y2', ev.clientY);
           over = targetAt(ev.clientX, ev.clientY);
+          drawArrow(svg, x0, y0, ev.clientX, ev.clientY, !!over);
           root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
           if (over && over.el) over.el.classList.add('lf-drop');
           root.classList.toggle('lf-dropall', !!over && over.to === 'opps');
