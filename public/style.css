@@ -2149,3 +2149,9 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 @keyframes lfko { 0% { filter: none; transform: none; } 40% { transform: scale(.97); } 100% { filter: grayscale(1) brightness(.6); } }
 .lf-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 120; }
 @media (prefers-reduced-motion: reduce) { .lf-p.lf-hit, .lf-p.lf-heal, .lf-p.lf-ko { animation: none; } }
+/* Tablas del resumen: cabeceras que pueden partirse y desplazamiento lateral si no caben */
+.lf-tsw { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 6px 0 10px; }
+.lf-tsw .lf-ts { margin: 0; min-width: 100%; }
+.lf-tsw .lf-ts th { white-space: normal; line-height: 1.15; vertical-align: bottom; padding: 0 0 4px 10px; }
+.lf-tsw .lf-ts td { padding-left: 10px; white-space: nowrap; }
+.lf-tsw .lf-ts td:first-child, .lf-tsw .lf-ts th:first-child { padding-left: 0; position: sticky; left: 0; background: #fff; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }

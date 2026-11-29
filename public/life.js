@@ -1056,11 +1056,11 @@
       <svg class="lf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución de las vidas"><line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#555" stroke-dasharray="4 4"/>${lines}
         <text x="4" y="${Y(hi) + 4}" fill="#999" font-size="12">${hi}</text><text x="4" y="${Y(lo) + 4}" fill="#999" font-size="12">${lo}</text></svg>
       <div class="lf-legend">${legend}</div>
-      <table class="lf-ts"><thead><tr><th></th><th>Daño hecho</th><th>Recibido</th><th>Comandante</th><th>Elimina</th><th>Mulligans</th><th>Turno medio</th><th>Más largo</th></tr></thead><tbody>
-        ${ps.map(p => { const t = ts[p.id]; return `<tr><td>${esc(p.name)}</td><td>${anyD ? dealt(p.id) : '—'}</td><td>${anyD ? recv(p.id) : '—'}</td><td>${cmdDealt(p.id)}</td><td>${kills(p.id)}</td><td>${(p.x || {}).mull || 0}</td><td>${t && t.n ? mmss(t.ms / t.n) : '—'}</td><td>${t && t.n ? mmss(t.max) : '—'}</td></tr>`; }).join('')}</tbody></table>
+      <div class="lf-tsw"><table class="lf-ts"><thead><tr><th></th><th title="Daño hecho">Hace</th><th title="Daño recibido">Recibe</th><th title="Daño de comandante hecho">Cmdte</th><th>Elimina</th><th title="Mulligans">Mull.</th><th>Turno medio</th><th>Más largo</th></tr></thead><tbody>
+        ${ps.map(p => { const t = ts[p.id]; return `<tr><td>${esc(p.name)}</td><td>${anyD ? dealt(p.id) : '—'}</td><td>${anyD ? recv(p.id) : '—'}</td><td>${cmdDealt(p.id)}</td><td>${kills(p.id)}</td><td>${(p.x || {}).mull || 0}</td><td>${t && t.n ? mmss(t.ms / t.n) : '—'}</td><td>${t && t.n ? mmss(t.max) : '—'}</td></tr>`; }).join('')}</tbody></table></div>
       ${st.rating ? `<p class="small">Valoración: ${'★'.repeat(st.rating.fun || 0)}${st.rating.card ? ` · carta de la partida: ${esc(st.rating.card)}` : ''}${st.rating.comment ? ` · «${esc(st.rating.comment)}»` : ''}</p>` : ''}
-      ${anyD ? `<h3>Quién hizo daño a quién</h3><table class="lf-ts lf-mx"><thead><tr><th>De ↓ a →</th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
-        ${ps.map(f => `<tr><td>${esc(f.name)}</td>${ps.map(t => `<td>${f.id === t.id ? '·' : (D[f.id] || {})[t.id] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      ${anyD ? `<h3>Quién hizo daño a quién</h3><div class="lf-tsw"><table class="lf-ts lf-mx"><thead><tr><th>De ↓ a →</th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+        ${ps.map(f => `<tr><td>${esc(f.name)}</td>${ps.map(t => `<td>${f.id === t.id ? '·' : (D[f.id] || {})[t.id] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
     : '<p class="small">El daño hecho y recibido sale de lo que se apunta con ⚔ (arrastrando de un jugador a otro).</p>'}
       <div class="lf-turns lf-sumacts"><button data-sumimg>Compartir imagen</button><button data-export="csv">Descargar CSV</button><button data-export="json">Descargar JSON</button></div>
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
