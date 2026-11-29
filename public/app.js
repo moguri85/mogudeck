@@ -1,3 +1,5 @@
+// Inicializadores de la página: se ejecutan al cargar y otra vez sobre lo que se actualiza sin recargar (ajax.js)
+window.MT = window.MT || { fns: [], on(fn) { this.fns.push(fn); try { fn(document); } catch (e) { console.error(e); } }, init(root) { this.fns.forEach(f => { try { f(root || document); } catch (e) { console.error(e); } }); } };
 // Cierra el menú lateral al navegar en móvil
 document.addEventListener('click', e => {
   if (e.target.closest('.sidenav a')) document.body.classList.remove('navopen');
@@ -6,16 +8,18 @@ document.addEventListener('click', e => {
 // La pestaña va en la dirección (#t=nombre) para que al guardar se vuelva a ella; un #ancla de dentro abre su pestaña.
 (function () {
   const slug = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/)[0];
-  document.querySelectorAll('[data-tabs]').forEach(box => {
+  MT.on(root => root.querySelectorAll('[data-tabs]').forEach(box => {
+    if (box.__nav) box.__nav.remove(); // al actualizar sin recargar se rehace (con la pestaña que estaba)
     const blocks = [...box.querySelectorAll('[data-tab]')].filter(b => b.closest('[data-tabs]') === box);
     const names = [...new Set(blocks.map(b => b.dataset.tab))];
     if (names.length < 2) return;
-    const nav = document.createElement('nav'); nav.className = 'tabs ptabs'; nav.setAttribute('role', 'tablist');
+    const nav = document.createElement('nav'); nav.className = 'tabs ptabs'; nav.setAttribute('role', 'tablist'); box.__nav = nav;
     const badge = n => { const b = box.querySelector(`[data-tab="${n}"] [data-tab-badge]`); return b && b.dataset.tabBadge ? ` <span class="navbadge">${b.dataset.tabBadge}</span>` : ''; };
     nav.innerHTML = names.map(n => `<a href="#t=${slug(n)}" role="tab" data-t="${slug(n)}">${n}${badge(n)}</a>`).join('');
     box.prepend(nav);
     const show = t => {
       if (!names.some(n => slug(n) === t)) t = slug(names[0]);
+      box.__cur = t;
       blocks.forEach(b => { b.hidden = slug(b.dataset.tab) !== t; });
       nav.querySelectorAll('a').forEach(a => { const on = a.dataset.t === t; a.classList.toggle('on', on); a.setAttribute('aria-selected', String(on)); });
     };
@@ -27,9 +31,10 @@ document.addEventListener('click', e => {
       return b ? slug(b.dataset.tab) : '';
     };
     nav.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); history.replaceState(null, '', '#t=' + a.dataset.t); show(a.dataset.t); });
-    window.addEventListener('hashchange', () => show(fromHash()));
-    show(fromHash());
-  });
+    if (!box.__hl) { box.__hl = 1; window.addEventListener('hashchange', () => box.__show && box.__show(fromHash())); }
+    box.__show = show;
+    show(box.__cur || fromHash());
+  }));
 })();
 // Grupos del menú: recuerda cuáles has abierto o cerrado (el de la página actual siempre abierto)
 (function () {
@@ -46,7 +51,8 @@ document.addEventListener('click', e => {
   const B = window.__BASE || '';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const G = { StarWarsUnlimited: 'SWU', CyberpunkTCG: 'Cyberpunk', MagicTheGathering: 'Magic', Riftbound: 'Riftbound', commander: 'Commander' };
-  document.querySelectorAll('input.person-pick').forEach(inp => {
+  MT.on(root => root.querySelectorAll('input.person-pick').forEach(inp => {
+    if (inp.__mt) return; inp.__mt = 1;
     const box = inp.closest('.ppick');
     const hid = box.querySelector(`input[type=hidden][name="${inp.dataset.field}"]`);
     const free = inp.dataset.free === '1';
@@ -97,7 +103,7 @@ document.addEventListener('click', e => {
       if (i >= 0) choose(items[i]); else close();
     });
     inp.addEventListener('blur', () => setTimeout(close, 150));
-  });
+  }));
 })();
 
 // Autocompletar línea a línea en el «Añadir varios de golpe»
@@ -105,7 +111,8 @@ document.addEventListener('click', e => {
   const B = window.__BASE || '';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const G = { StarWarsUnlimited: 'SWU', CyberpunkTCG: 'Cyberpunk', MagicTheGathering: 'Magic', Riftbound: 'Riftbound', commander: 'Commander' };
-  document.querySelectorAll('textarea.person-pick-multi').forEach(ta => {
+  MT.on(root => root.querySelectorAll('textarea.person-pick-multi').forEach(ta => {
+    if (ta.__mt) return; ta.__mt = 1;
     const box = ta.closest('.ppick');
     const hid = box.querySelector('input[type=hidden][name=picks]');
     const picks = {};
@@ -180,11 +187,12 @@ document.addEventListener('click', e => {
     });
     ta.addEventListener('blur', () => setTimeout(close, 150));
     ta.addEventListener('scroll', () => { if (list) place(cur().line); });
-  });
+  }));
 })();
 
 // Commander por puestos: tocar los nombres por orden de llegada asigna 1º, 2º, 3º…
-document.querySelectorAll('form[data-places]').forEach(f => {
+MT.on(root => root.querySelectorAll('form[data-places]').forEach(f => {
+  if (f.__mt) return; f.__mt = 1;
   const sels = [...f.querySelectorAll('select[name^="place_"]')];
   const mark = () => f.querySelectorAll('[data-seat]').forEach(s => { const v = s.querySelector('select').value; s.classList.toggle('placed', !!v); s.dataset.place = v ? v + 'º' : ''; });
   f.addEventListener('click', e => {
@@ -202,7 +210,7 @@ document.querySelectorAll('form[data-places]').forEach(f => {
   });
   f.addEventListener('change', mark);
   mark();
-});
+}));
 
 // Vista grande de una carta al pasar el ratón por su nombre o su foto
 (function () {
@@ -248,7 +256,7 @@ document.querySelectorAll('form[data-places]').forEach(f => {
 })();
 
 // El aviso de «Deshacer» va directamente en <body> para quedar por encima de todo
-document.querySelectorAll('.undo-toast').forEach(t => document.body.appendChild(t));
+MT.on(root => root.querySelectorAll('.undo-toast').forEach(t => { if (t.parentNode === document.body) return; document.querySelectorAll('body > .undo-toast').forEach(o => o.remove()); document.body.appendChild(t); }));
 
 // Menús ⋯ (details.pmenu): se abren flotando sobre la página para que no los corte una tabla con scroll
 (function () {

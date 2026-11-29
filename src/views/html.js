@@ -140,7 +140,7 @@ function featureToggle(req, key, label, backTo) {
   if (!req.user || req.user.role !== 'admin') return '';
   const on = settings()[key] === '1';
   return html`<form method="post" action="/admin/ajustes" class="ftoggle"><input type="hidden" name="_checks" value="${key}"><input type="hidden" name="_back" value="${backTo}">
-    <label class="check-inline"><input type="checkbox" name="${key}" value="1" ${on ? 'checked' : ''} onchange="this.form.submit()"> ${label}</label><noscript><button class="btn small">Guardar</button></noscript></form>`;
+    <label class="check-inline"><input type="checkbox" name="${key}" value="1" ${on ? 'checked' : ''} onchange="this.form.requestSubmit()"> ${label}</label><noscript><button class="btn small">Guardar</button></noscript></form>`;
 }
 // Contadores que salen al lado de cada opción (y sumados en su grupo si está cerrado)
 const NAV_BADGES = {
@@ -184,6 +184,8 @@ ${body}
 <script src="/static/app.js"></script>
 <script src="/static/rich.js"></script>
 <script src="/static/cmdac.js"></script>
+<script src="/static/idiomorph.min.js"></script>
+<script src="/static/ajax.js"></script>
 </body></html>`;
 }
 
@@ -213,6 +215,7 @@ function publicPage(title, body, { extraHead = '', bodyClass = 'public' } = {}) 
 <footer class="jfoot"><div><b>${s.store_name}</b>${s.address ? html`<span>${s.address}</span>` : ''}</div>
   <div class="small">Inscripciones y resultados con <a href="https://melee.gg" rel="noopener">Melee.gg</a>${s.calendar_url ? html` · <a href="${s.calendar_url}" rel="noopener">Calendario de eventos</a>` : ''}</div></footer>
 <script src="/static/app.js"></script>
+${(() => { const p = require('../reqctx').get().path || ''; return /\/cuenta(\/|$)/.test(p) ? raw('<script src="/static/idiomorph.min.js"></script><script src="/static/ajax.js"></script>') : ''; })()}
 </body></html>`;
 }
 

@@ -44,13 +44,37 @@ if (config.basePath) {
     next();
   });
 }
+// Formularios enviados desde la propia página (cabecera X-Fetch): en vez de redirigir y recargar, se contesta con datos
+// { ok, msg, redirect } y la página se actualiza sola. Una página HTML como respuesta a un POST pide el envío normal ({ fallback }).
+app.use((req, res, next) => {
+  if (req.method !== 'POST' || req.get('X-Fetch') !== '1') return next();
+  const B = config.basePath || '';
+  res.redirect = (a, b) => {
+    const url = String(b === undefined ? a : b);
+    if (/^https?:/i.test(url)) return res.json({ ok: true, msg: null, redirect: url });
+    const u = new URL(url, 'http://x');
+    const ok = u.searchParams.get('ok'), err = u.searchParams.get('err');
+    u.searchParams.delete('ok'); u.searchParams.delete('err');
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: !err, msg: err || ok || null, redirect: B + u.pathname + u.search + u.hash });
+  };
+  const send = res.send.bind(res);
+  res.send = body => {
+    if (typeof body === 'string' && !/json/.test(res.get('Content-Type') || '')) {
+      if (/^\s*<!doctype html/i.test(body)) { res.status(200).type('json'); return send(JSON.stringify({ fallback: true })); }
+      if (res.statusCode >= 400) { res.type('json'); return send(JSON.stringify({ ok: false, msg: body.replace(/<[^>]+>/g, '').slice(0, 300) || 'No se pudo guardar' })); }
+    }
+    return send(body);
+  };
+  next();
+});
 app.use('/uploads', express.static(path.join(config.dataDir, 'uploads'), { maxAge: '7d' }));
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h', setHeaders: (res, f) => { if (f.endsWith('.avif')) res.setHeader('Content-Type', 'image/avif'); } }));
 app.use(express.urlencoded({ extended: false, limit: '200kb' }));
 app.use(auth.sessionMiddleware);
 const accounts = require('./accounts');
 app.use(accounts.middleware);
-app.use((req, res, next) => require('./reqctx').run({ account: req.account }, next));
+app.use((req, res, next) => require('./reqctx').run({ account: req.account, path: req.path }, next));
 app.use(auth.sameOrigin);
 app.use(require('./audit').middleware); // auditoría de acciones (admin y jugadores)
 

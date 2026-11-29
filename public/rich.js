@@ -55,6 +55,7 @@
     ta.addEventListener('input', upd);
     ta.parentNode.insertBefore(bar, ta); ta.after(prev);
   }
-  const go = () => document.querySelectorAll('textarea.rich').forEach(setup);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  const go = (r = document) => r.querySelectorAll('textarea.rich').forEach(setup);
+  if (window.MT) window.MT.on(go);
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => go()); else go();
 })(this);
