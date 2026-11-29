@@ -14,6 +14,9 @@
   let arts = {}; // pid → { name, def, all? }
   let arrange = false, pick = null, turnSheet = false, skew = 0, installEv = null;
   let tip10 = store.get('mt_life_tip5') !== '1';
+  // Versión de pruebas (/vidas-beta): efectos con origen y destino arrastrando (⚔) y resumen de la partida
+  const BETA = !!window.__LIFE_BETA && !!window.LifeFx;
+  let fx = null, summary = false, pendingFx = null;
   // Sitio de cada jugador en ESTE aparato (cada uno en su esquina) y giro de cada panel
   let lay = {};
   const LK = () => `mt_life_layout_${pod.id}`;
@@ -135,7 +138,7 @@
     e.txt = htxt(e); hpush(e);
   }
   // Deshacer / rehacer en casual: cambios de vidas, veneno y comandante desde el último «pasar turno» (el historial va del más nuevo al más viejo)
-  const CHGK = ['life', 'poison', 'cmd'];
+  const CHGK = ['life', 'poison', 'cmd', 'fx'];
   // También se puede deshacer el último «pasar turno» (uno solo: ese es el límite)
   function casUndoable() { for (const h of (st && st.hist) || []) { if (h.kind === 'turn') return !h.undone && h.data ? h : null; if (CHGK.includes(h.kind) && !h.undone) return h; } return null; }
   function casRedoable() { let c = null; for (const h of (st && st.hist) || []) { if (h.kind === 'turn') { if (h.undone && h.data) c = h; break; } if (!CHGK.includes(h.kind)) continue; if (!h.undone) break; c = h; } return c; }
@@ -148,6 +151,7 @@
       case 'life': track('life', P(b.pid), 0, rd, P(b.pid).life); break;
       case 'poison': track('poison', P(b.pid), 0, rd, P(b.pid).poison); break;
       case 'cmd': { const k = Number(b.slot) === 1 ? `${b.from}b` : String(b.from); track('cmd', P(b.pid), k, rd, P(b.pid).cmd[k] || 0); break; }
+      case 'fx': if (pendingFx) hpush({ kind: 'fx', fx: pendingFx, pid: pendingFx.from, txt: pendingFx.text, canUndo: true, turn: tTag() }); pendingFx = null; break;
       case 'dual': hpush({ kind: 'note', txt: `${nameOf(b.pid)} juega con ${Number(b.on) ? 'dos comandantes' : 'un comandante'}` }); break;
       case 'undo': {
         const h = casUndoable();
@@ -159,6 +163,7 @@
           h.undone = true; hpush({ kind: 'undo', txt: `Deshecho: ${h.txt}` });
           break;
         }
+        if (h.kind === 'fx') { window.LifeFx.run(st, h.fx, -1); h.canUndo = false; h.undone = true; hpush({ kind: 'undo', txt: `Deshecho: ${h.txt}` }); break; }
         const p = P(h.pid);
         if (h.kind === 'life') p.life -= h.d;
         else if (h.kind === 'poison') p.poison -= h.d;
@@ -178,6 +183,7 @@
           h.undone = false; hpush({ kind: 'redo', txt: `Rehecho: ${h.txt}` });
           break;
         }
+        if (h.kind === 'fx') { window.LifeFx.run(st, h.fx, 1); h.canUndo = true; h.undone = false; hpush({ kind: 'redo', txt: `Rehecho: ${h.txt}` }); break; }
         const p = P(h.pid);
         if (h.kind === 'life') p.life += h.d;
         else if (h.kind === 'poison') p.poison += h.d;
@@ -212,6 +218,7 @@
           t.n++; t.ms += ms; t.max = Math.max(t.max, ms);
           txt = ` (${nameOf(prev.pid)} tardó ${mmss(ms)})`;
         }
+        if (window.LifeFx) window.LifeFx.snap(st, `V${st.turn.lap || 1}`);
         hpush({ kind: 'turn', txt: `Vuelta ${st.turn.lap || 1}: turno de ${TWO() ? teamLabel(P(st.turn.pid)) : nameOf(st.turn.pid)}${txt}`, data: { prevTurn: prev || null, stat, nextTurn: { ...st.turn } } });
         break;
       }
@@ -463,13 +470,13 @@
       <div class="lf-in">
         <header><span class="lf-nm"><b>${esc(p.name)}</b>${TWO() ? `<small class="lf-mate">con ${esc(matesOf(p).map(q => q.name).join(', '))}</small>` : ''}${taxBtn(p)}</span>${myTurn ? `<span class="lf-tts"><span class="lf-tt ${slowT() ? 'slow' : ''}">Vuelta ${st.turn.lap || 1} · <time data-tt>${mmss(Date.now() + skew - st.turn.at)}</time></span>${comboTag()}${otTag()}</span>` : p.deck ? `<small>${esc(p.deck)}</small>` : ''}${tagsView(p)}</header>
         ${p.out ? `<div class="lf-out"><b>Eliminado</b><span>${p.killer ? `por ${nm(p.killer)}` : esc(HOW[p.how] || '')}</span>${!st.done && mine() ? `<button data-revive="${p.id}">Deshacer</button>` : ''}</div>`
-        : isDead ? `<div class="lf-kill"><b>¿Quién ha eliminado a ${esc(TWO() ? teamLabel(p) : p.name)}?</b><div>${others.map(o => `<button data-kill="${p.id}" data-by="${o.id}">${esc(o.name)}</button>`).join('')}
+        : isDead ? `<div class="lf-kill"><b>¿Quién ha eliminado a ${esc(TWO() ? teamLabel(p) : p.name)}?</b><div>${(() => { const sug = st.lastHit && st.lastHit[p.id]; return [...others].sort((a, b) => (b.id === sug) - (a.id === sug)).map(o => `<button data-kill="${p.id}" data-by="${o.id}" class="${o.id === sug ? 'sug' : ''}">${esc(o.name)}${o.id === sug ? ' <small>último daño</small>' : ''}</button>`).join(''); })()}
             <button data-kill="${p.id}" data-by="" class="ghost">Se rinde</button></div><button data-alive="${p.id}" class="link">Aún sigue vivo</button></div>`
         : st.sudden ? `<div class="lf-sudden"><span>¿Quién le hace daño?</span><div>${others.filter(o => !o.out).map(o => `<button data-kill="${p.id}" data-by="${o.id}" data-how="dano">${esc(o.name)}</button>`).join('')}</div></div>`
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
-        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
+        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Arrastra hasta otro jugador (o al centro: a todos los rivales), o toca">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
@@ -677,20 +684,21 @@
       <button class="jbtn big" data-close-hist>Cerrar</button></div></div>`;
   }
   function endView() {
+    const sumBtn = BETA ? '<button class="link lf-sumb" data-summary>Ver resumen de la partida</button>' : '';
     const alive = st.players.filter(p => !p.out);
     if (st.done) {
       const wt = TWO() ? st.players.find(p => p.id === st.done.order[0]) : null;
       const ord = wt ? `Ganan ${esc(teamLabel(wt))} · pierden ${esc(st.players.filter(p => p.team !== wt.team).map(p => p.name).join(' y '))}` : st.done.order.map((pid, i) => `${i + 1}º ${nm(pid)}`).join(' · ');
-      return `<div class="lf-end done"><b>${info.reported || st.done.auto ? 'Resultado anotado ✔' : 'Resultado enviado'}</b><span>${ord}</span>${!info.reported && !st.done.auto ? '<small>Falta que lo confirme la tienda.</small>' : ''}
+      return `<div class="lf-end done">${sumBtn}<b>${info.reported || st.done.auto ? 'Resultado anotado ✔' : 'Resultado enviado'}</b><span>${ord}</span>${!info.reported && !st.done.auto ? '<small>Falta que lo confirme la tienda.</small>' : ''}
         ${mine() && !store.get(`mt_vote_${pod.id}`) ? '<button class="jbtn big lf-raf" data-survey>¿Los mazos eran del bracket? (10 s)</button>' : ''}
         <button class="link" data-share>Compartir imagen</button><a href="${B}/commander/${id}">Volver al torneo</a></div>`;
     }
     if (TWO() && alive.length && alive.every(p => p.team === alive[0].team) && !st.players.some(p => dead(p) && !dismissed.has(p.id))) {
-      return `<div class="lf-end"><b>¡${esc(teamLabel(alive[0]))} ganan ${CAS ? 'la partida' : 'la mesa'}!</b>${CAS ? '<div class="lf-endb"><button class="jbtn big" data-rematch>Revancha</button><button class="jbtn big ghost" data-new>Cambiar jugadores</button><button class="jbtn big ghost" data-share>Compartir</button></div>'
+      return `<div class="lf-end">${sumBtn}<b>¡${esc(teamLabel(alive[0]))} ganan ${CAS ? 'la partida' : 'la mesa'}!</b>${CAS ? '<div class="lf-endb"><button class="jbtn big" data-rematch>Revancha</button><button class="jbtn big ghost" data-new>Cambiar jugadores</button><button class="jbtn big ghost" data-share>Compartir</button></div>'
         : mine() ? '<button class="jbtn big" data-finish="">Enviar resultado</button>' : '<small>Uno de la mesa tiene que enviar el resultado.</small>'}</div>`;
     }
     if (alive.length === 1 && !st.players.some(p => dead(p) && !dismissed.has(p.id))) {
-      return `<div class="lf-end"><b>¡${esc(alive[0].name)} gana ${CAS ? 'la partida' : 'la mesa'}!</b><span>${[alive[0], ...st.players.filter(p => p.out).sort((a, b) => b.ord - a.ord)].map((p, i) => `${i + 1}º ${esc(p.name)}`).join(' · ')}</span>
+      return `<div class="lf-end">${sumBtn}<b>¡${esc(alive[0].name)} gana ${CAS ? 'la partida' : 'la mesa'}!</b><span>${[alive[0], ...st.players.filter(p => p.out).sort((a, b) => b.ord - a.ord)].map((p, i) => `${i + 1}º ${esc(p.name)}`).join(' · ')}</span>
         ${CAS ? (S.league ? (st.league ? `<p class="small">Registrada para la liga: <a href="${esc(st.league)}" target="_blank" rel="noopener">confirmadla cada uno</a></p>` : '<button class="jbtn big lf-raf" data-league>Registrar para la liga casual</button>') : '') + '<div class="lf-endb"><button class="jbtn big" data-rematch>Revancha</button><button class="jbtn big ghost" data-new>Cambiar jugadores</button><button class="jbtn big ghost" data-share>Compartir</button></div>'
         : mine() ? '<button class="jbtn big" data-finish="">Enviar resultado</button>' : '<small>Uno de la mesa tiene que enviar el resultado.</small>'}</div>`;
     }
@@ -723,6 +731,140 @@
     }
     draw();
   }
+  // ---------- Efectos con origen y destino (versión de pruebas) ----------
+  const FXT = [['cmd', 'Comandante'], ['dmg', 'Daño'], ['poison', 'Veneno'], ['drain', 'Drenar'], ['link', 'Vínculo vital'], ['heal', 'Curar'], ['pay', 'Pagar vidas']];
+  const PalFx = ['#f47700', '#3369e8', '#d50f25', '#009925', '#eeb211', '#7b5ea7'];
+  const byPid = x => st.players.find(q => q.id === Number(x));
+  function openFx(from, to) {
+    const src = byPid(from); if (!src) return;
+    const t = to && to !== 'opps' && to !== 'all' ? byPid(to) : null;
+    const rival = t && t.id !== src.id && !sameTeam(t, src);
+    fx = { from: src.id, to: to || null, type: rival && src.deck ? 'cmd' : 'dmg', n: rival && src.deck ? 3 : 1, slot: 0 };
+    if (to === 'opps') fx.type = 'drain';
+    menu = false; render();
+  }
+  // Cómo quedaría (sin tocar nada): vidas, veneno y comandante antes → después
+  function fxPreview() {
+    const b = { ...fx, to: fx.type === 'pay' ? fx.from : fx.to };
+    let plan; try { plan = window.LifeFx.plan(st, b, p => p.name); } catch (e) { return { err: e.message }; }
+    const tmp = JSON.parse(JSON.stringify(st)); window.LifeFx.run(tmp, plan, 1);
+    const rows = [];
+    for (const p of st.players) {
+      const q = tmp.players.find(x => x.id === p.id), bits = [];
+      if (q.life !== p.life) bits.push(`${p.life} → <b>${q.life}</b> vidas`);
+      if (q.poison !== p.poison) bits.push(`veneno ${p.poison} → <b>${q.poison}</b>`);
+      for (const k of Object.keys(q.cmd)) if ((q.cmd[k] || 0) !== (p.cmd[k] || 0)) bits.push(`comandante de ${esc(nameOfRaw(parseInt(k, 10)))} ${p.cmd[k] || 0} → <b>${q.cmd[k]}</b>${q.cmd[k] >= LIM().cmd ? ' ⚠' : ''}`);
+      if (bits.length) rows.push(`<li><span>${esc(p.name)}</span>${bits.join(' · ')}</li>`);
+    }
+    return { plan, rows };
+  }
+  function fxSheetView() {
+    const src = byPid(fx.from); if (!src) return '';
+    const alive = st.players.filter(p => !p.out);
+    const single = fx.to && fx.to !== 'opps' && fx.to !== 'all' ? byPid(fx.to) : null;
+    const canCmd = single && single.id !== src.id && !sameTeam(single, src);
+    if (fx.type === 'cmd' && !canCmd) fx.type = 'dmg';
+    const chip = (k, v, on, label, extra = '') => `<button data-fxset="${k}" data-v="${v}" class="${on ? 'on' : ''}" ${extra}>${label}</button>`;
+    const tg = fx.type === 'pay' ? '' : `<div class="lf-fxrow"><span>A quién</span><div class="lf-turns">${alive.filter(p => p.id !== src.id || fx.type === 'heal').map(p => chip('to', p.id, String(fx.to) === String(p.id), esc(p.name) + (sameTeam(p, src) ? ' <small>(pareja)</small>' : ''))).join('')}
+      ${chip('to', 'opps', fx.to === 'opps', TWO() ? 'La otra pareja' : 'Todos los rivales')}${chip('to', 'all', fx.to === 'all', 'Todos')}</div></div>`;
+    const slot = fx.type === 'cmd' && dualOf(src) ? `<div class="lf-fxrow"><span>Qué comandante</span><div class="lf-turns">${cmdNames(src).map((c, k) => chip('slot', k, fx.slot === k, esc(c))).join('')}</div></div>` : '';
+    const pv = fxPreview();
+    return `<div class="lf-sheet lf-fx" role="dialog" aria-label="Daño o efecto de ${esc(src.name)}"><div class="lf-sh-in">
+      <h2>${esc(src.name)}${fx.type === 'pay' ? ' paga vidas' : single ? ` → ${esc(single.name)}` : fx.to === 'opps' ? ` → ${TWO() ? 'la otra pareja' : 'todos los rivales'}` : fx.to === 'all' ? ' → todos' : ''}</h2>
+      <div class="lf-fxcols"><div class="lf-fxl"><div class="lf-fxrow"><span>Quién</span><div class="lf-turns">${alive.map(p => chip('from', p.id, p.id === src.id, esc(p.name))).join('')}</div></div>
+      <div class="lf-fxrow"><span>Qué</span><div class="lf-turns lf-fxtypes">${FXT.map(([k, l]) => chip('type', k, fx.type === k, l, k === 'cmd' && !canCmd ? 'disabled title="Solo a un rival"' : '')).join('')}</div></div>
+      ${tg}${slot}</div><div class="lf-fxr">
+      <div class="lf-fxn"><button data-fxn="-5">−5</button><button data-fxn="-1">−1</button><b>${fx.n}</b><button data-fxn="1">+1</button><button data-fxn="5">+5</button></div>
+      <div class="lf-fxq">${[1, 2, 3, 4, 5, 6, 7, 8, 10].map(n => `<button data-fxq="${n}" class="${fx.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${pv.err ? `<p class="lf-note">${esc(pv.err)}</p>` : `<ul class="lf-fxpv">${pv.rows.join('')}</ul>`}
+      <div class="lf-endb"><button class="jbtn big" data-fx-apply ${pv.err ? 'disabled' : ''}>Aplicar</button><button class="jbtn big ghost" data-fx-cancel>Cancelar</button></div></div></div>
+      <p class="small">El daño, el de comandante y el drenaje cuentan como daño de ${esc(src.name)} (para el resumen y para saber quién eliminó a quién). Curar y pagar vidas no.</p>
+    </div></div>`;
+  }
+  function applyFx() {
+    const b = { op: 'fx', from: fx.from, to: fx.type === 'pay' ? fx.from : fx.to, type: fx.type, n: fx.n, slot: fx.slot };
+    let plan; try { plan = window.LifeFx.plan(st, b, p => p.name); } catch (e) { err = e.message; render(); return; }
+    fx = null;
+    act(b, () => { window.LifeFx.run(st, plan, 1); pendingFx = plan; for (const c of plan.changes) { const p = byPid(c.pid); if (p && p.life > 0) dismissed.delete(p.id); } if (navigator.vibrate) navigator.vibrate(20); });
+  }
+  // Arrastrar desde ⚔ hasta otro jugador (o al centro: a todos los rivales); tocar sin arrastrar abre la hoja
+  function bindDrag() {
+    const NS = 'http://www.w3.org/2000/svg';
+    root.querySelectorAll('[data-atk]').forEach(b => {
+      b.onpointerdown = e => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        const from = Number(b.dataset.atk), r0 = b.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+        let moved = false, over = null, svg = null, line = null, hl = null;
+        try { b.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
+        const grid = root.querySelector('.lf-grid');
+        const targetAt = (x, y) => {
+          const el = document.elementFromPoint(x, y), pe = el && el.closest('.lf-p[data-pid]');
+          if (pe && Number(pe.dataset.pid) !== from) { const p = byPid(pe.dataset.pid); return p && !p.out ? { to: p.id, el: pe } : null; }
+          const g = grid.getBoundingClientRect(), cx = g.left + g.width / 2, cy = g.top + g.height / 2;
+          return Math.hypot(x - cx, y - cy) < Math.min(g.width, g.height) * 0.2 ? { to: 'opps', el: null } : null;
+        };
+        const move = ev => {
+          if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 14) return;
+          if (!moved) {
+            moved = true;
+            svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'lf-arrowsvg');
+            svg.innerHTML = '<defs><marker id="lfah" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#f47700"/></marker></defs><line stroke="#f47700" stroke-width="6" stroke-linecap="round" marker-end="url(#lfah)"/>';
+            document.body.appendChild(svg); line = svg.querySelector('line');
+            root.classList.add('lf-dragging');
+          }
+          line.setAttribute('x1', x0); line.setAttribute('y1', y0); line.setAttribute('x2', ev.clientX); line.setAttribute('y2', ev.clientY);
+          over = targetAt(ev.clientX, ev.clientY);
+          root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
+          if (over && over.el) over.el.classList.add('lf-drop');
+          root.classList.toggle('lf-dropall', !!over && over.to === 'opps');
+        };
+        const end = ev => {
+          b.removeEventListener('pointermove', move);
+          if (svg) svg.remove();
+          root.classList.remove('lf-dragging', 'lf-dropall');
+          root.querySelectorAll('.lf-drop').forEach(x => x.classList.remove('lf-drop'));
+          if (ev.type === 'pointercancel') return;
+          if (!moved) openFx(from, null);
+          else if (over) openFx(from, over.to);
+        };
+        b.addEventListener('pointermove', move);
+        b.addEventListener('pointerup', end, { once: true });
+        b.addEventListener('pointercancel', end, { once: true });
+      };
+    });
+  }
+  // ---------- Resumen de la partida ----------
+  function summaryView() {
+    const ps = st.players, D = st.dmg || {}, ts = st.tstats || {};
+    const dealt = id => Object.values(D[id] || {}).reduce((a, b) => a + b, 0);
+    const recv = id => Object.values(D).reduce((a, row) => a + (row[id] || 0), 0);
+    const cmdDealt = id => ps.reduce((a, q) => a + (q.cmd[id] || 0) + (q.cmd[`${id}b`] || 0), 0);
+    const kills = id => ps.filter(q => q.out && q.killer === id).length;
+    const t0 = st.startedAt, t1 = (st.done && st.done.at) || Date.now();
+    // Gráfico de vidas: una foto por turno (y la de ahora)
+    const pts = [...(st.lifeline || [])];
+    if (!pts.length || !st.done) pts.push({ t: 'Ahora', v: Object.fromEntries(ps.map(p => [p.id, p.life])) });
+    if (pts.length === 1) pts.unshift({ t: 'Inicio', v: Object.fromEntries(ps.map(p => [p.id, st.start || 40])) });
+    const W = 640, H = 220, pad = 28, all = pts.flatMap(x => Object.values(x.v)), hi = Math.max(st.start || 40, ...all), lo = Math.min(0, ...all);
+    const X = i => pad + (i * (W - pad * 2)) / Math.max(1, pts.length - 1), Y = v => H - pad - ((v - lo) * (H - pad * 2)) / Math.max(1, hi - lo);
+    const lines = (TWO() ? ps.filter(p => !matesOf(p).some(q => q.seat < p.seat)) : ps).map((p, i) => `<polyline fill="none" stroke="${PalFx[i % 6]}" stroke-width="3" stroke-linejoin="round" points="${pts.map((x, k) => `${X(k).toFixed(1)},${Y(x.v[p.id] ?? 0).toFixed(1)}`).join(' ')}"/>`).join('');
+    const legend = (TWO() ? ps.filter(p => !matesOf(p).some(q => q.seat < p.seat)) : ps).map((p, i) => `<span><i style="background:${PalFx[i % 6]}"></i>${esc(TWO() ? teamLabel(p) : p.name)}</span>`).join('');
+    const fb = st.firstBlood;
+    const anyD = Object.keys(D).length;
+    return `<div class="lf-sheet lf-sum" role="dialog" aria-label="Resumen de la partida"><div class="lf-sh-in"><h2>Resumen de la partida</h2>
+      <p class="small">${t0 ? `Duración ${mmss(t1 - t0)}` : ''}${st.turn ? ` · ${st.turn.lap || 1} ${(st.turn.lap || 1) === 1 ? 'vuelta' : 'vueltas'}` : ''}${fb ? ` · primer daño: ${esc(nameOfRaw(fb.from))} a ${esc(nameOfRaw(fb.to))}` : ''}</p>
+      <h3>Vidas por turno</h3>
+      <svg class="lf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución de las vidas"><line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#555" stroke-dasharray="4 4"/>${lines}
+        <text x="4" y="${Y(hi) + 4}" fill="#999" font-size="12">${hi}</text><text x="4" y="${Y(lo) + 4}" fill="#999" font-size="12">${lo}</text></svg>
+      <div class="lf-legend">${legend}</div>
+      <table class="lf-ts"><thead><tr><th></th><th>Daño hecho</th><th>Recibido</th><th>Comandante</th><th>Elimina</th><th>Turno medio</th><th>Más largo</th></tr></thead><tbody>
+        ${ps.map(p => { const t = ts[p.id]; return `<tr><td>${esc(p.name)}</td><td>${anyD ? dealt(p.id) : '—'}</td><td>${anyD ? recv(p.id) : '—'}</td><td>${cmdDealt(p.id)}</td><td>${kills(p.id)}</td><td>${t && t.n ? mmss(t.ms / t.n) : '—'}</td><td>${t && t.n ? mmss(t.max) : '—'}</td></tr>`; }).join('')}</tbody></table>
+      ${anyD ? `<h3>Quién hizo daño a quién</h3><table class="lf-ts lf-mx"><thead><tr><th>De ↓ a →</th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+        ${ps.map(f => `<tr><td>${esc(f.name)}</td>${ps.map(t => `<td>${f.id === t.id ? '·' : (D[f.id] || {})[t.id] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : '<p class="small">El daño hecho y recibido sale de lo que se apunta con ⚔ (arrastrando de un jugador a otro).</p>'}
+      <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
+  }
   function draw() {
     sizeVars();
     if (!pod) { root.innerHTML = pickPodView(); return; }
@@ -740,7 +882,7 @@
         <i class="lf-live" title="En directo"></i>
         ${arrange ? '<button data-arr-reset>Como al principio</button><button data-arr-done class="hot">Listo</button>'
         : `${canPlay ? (st.turn ? '<button data-pass class="go">Pasar turno</button>' : '<button data-turns>Turnos</button>') : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button>${CAS ? '<button data-reset>Reiniciar</button>' : ''}<button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
-      ${menu ? `<div class="lf-menu"><button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
+      ${menu ? `<div class="lf-menu">${BETA ? '<button data-summary>Resumen de la partida</button>' : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
         ${canPlay && !st.sudden ? '<button data-sudden="1" class="hot">Muerte súbita</button>' : ''}${mine() && !st.done && !CAS ? '<button data-reset class="danger">Reiniciar contador</button>' : ''}${st.done && mine() && !info.reported ? '<button data-reopen>Reabrir la mesa</button>' : ''}
         ${installEv ? '<button data-install>Instalar como app</button>' : ''}${CAS ? `<button data-new>Cambiar jugadores</button>${room ? '<button data-roomsh>Compartir partida (código)</button>' : '<button data-share-room>Compartir con otros móviles</button>'}` : '<button data-whoami>Cambiar quién soy</button>'}
         <p class="small">Para que la pantalla no se apague y se vea a pantalla completa, instálalo: ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'botón Compartir › «Añadir a pantalla de inicio» (no funciona en modo privado)' : 'menú del navegador › «Añadir a pantalla de inicio»'}.</p></div>` : ''}
@@ -748,7 +890,7 @@
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
       <div class="lf-grid">${centerPass(rotd)}${centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
-      ${arrange ? '' : endView()}${sheet ? sheetView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
+      ${arrange ? '' : endView()}${sheet ? sheetView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
     bind();
   }
   function bindSetup() {
@@ -856,6 +998,16 @@
     on('[data-art]', b => { artSheet = Number(b.dataset.art); render(); loadArts(artSheet); });
     on('[data-close-art]', () => { artSheet = null; cmdMsg = null; render(); });
     on('[data-hist]', () => { hist = []; render(); loadHist(); });
+    if (BETA) {
+      bindDrag();
+      on('[data-fxset]', b => { const k = b.dataset.fxset, v = b.dataset.v; fx[k] = k === 'slot' ? Number(v) : k === 'from' ? Number(v) : k === 'to' ? (v === 'opps' || v === 'all' ? v : Number(v)) : v; if (k === 'type' && v === 'pay') fx.to = fx.from; render(); });
+      on('[data-fxn]', b => { fx.n = Math.max(1, Math.min(99, fx.n + Number(b.dataset.fxn))); render(); });
+      on('[data-fxq]', b => { fx.n = Number(b.dataset.fxq); render(); });
+      on('[data-fx-apply]', () => applyFx());
+      on('[data-fx-cancel]', () => { fx = null; render(); });
+      on('[data-summary]', () => { menu = false; summary = true; render(); });
+      on('[data-close-summary]', () => { summary = false; render(); });
+    }
     on('[data-close-hist]', () => { hist = null; render(); });
     on('[data-undo]', b => act({ op: 'undo', id: b.dataset.undo }).then(loadHist));
     on('[data-undo-last]', () => { if (canUndo()) act({ op: 'undo' }).then(() => { if (hist) loadHist(); }); });

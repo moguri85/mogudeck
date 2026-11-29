@@ -86,7 +86,8 @@ function view(eventId, podId) {
     extraTurns: x.ev.extra_turns ?? 5, timeMode: x.ev.time_mode || 'lap', judge: judgeOpen(podId), canUndo: !!undoable(podId), canRedo: !!redoable(podId) };
 }
 // Deshacer / rehacer: los cambios de vidas, veneno y comandante desde el último «pasar turno», y ese «pasar turno» (uno solo; más atrás no)
-const CHG = "kind IN ('life','poison','cmd')";
+const CHG = "kind IN ('life','poison','cmd','fx')";
+const FX = require('../public/lifefx');
 const lastTurn = podId => db.prepare("SELECT id, undone, data FROM cmd_life_log WHERE pod_id = ? AND kind = 'turn' ORDER BY id DESC LIMIT 1").get(podId) || null;
 function undoable(podId) {
   const t = lastTurn(podId);
@@ -147,7 +148,7 @@ function history(eventId, podId, limit = 300) {
     if (r.kind === 'life') txt = `${nm(r.pid)}: ${sg(r.delta)} ${Math.abs(r.delta) === 1 ? 'vida' : 'vidas'} (${r.before_v} → ${r.after_v})`;
     else if (r.kind === 'poison') txt = `${nm(r.pid)}: ${sg(r.delta)} veneno (${r.before_v} → ${r.after_v})`;
     else if (r.kind === 'cmd') txt = `${nm(r.pid)}: ${sg(r.delta)} de comandante de ${nm(Math.abs(r.from_id))}${r.from_id < 0 ? ' (2º comandante)' : ''} (${r.before_v} → ${r.after_v}; vidas ${r.life_after})`;
-    return { id: r.id, at: r.at, updated: r.updated_at, by: r.by_id ? nm(r.by_id) : '', kind: r.kind, txt, turn: r.turn_n && ['life', 'poison', 'cmd', 'kill'].includes(r.kind) ? `Vuelta ${r.turn_n} · turno de ${nm(r.turn_pid)}` : '', undone: !!r.undone, canUndo: !!u && r.id === u.id };
+    return { id: r.id, at: r.at, updated: r.updated_at, by: r.by_id ? nm(r.by_id) : '', kind: r.kind, txt, turn: r.turn_n && ['life', 'poison', 'cmd', 'kill', 'fx'].includes(r.kind) ? `Vuelta ${r.turn_n} · turno de ${nm(r.turn_pid)}` : '', undone: !!r.undone, canUndo: !!u && r.id === u.id };
   });
 }
 
@@ -188,6 +189,16 @@ function apply(eventId, podId, byId, body) {
         trackChange(podId, byId, 'cmd', p.id, slot ? -f.id : f.id, cur, nv, p.life);
         break;
       }
+      // Efecto con origen y destino (daño, comandante, veneno, drenar, vínculo vital, curar, pagar): uno o varios jugadores a la vez
+      case 'fx': {
+        let fx;
+        try { fx = FX.plan(state, body); } catch (e) { throw new LifeError(e.message); }
+        if (fx.changes.some(c => { const p = P(c.pid); return p.out && (c.life || c.poison); })) throw new LifeError('No se puede aplicar a un jugador eliminado');
+        FX.run(state, fx, 1);
+        const lid = log(fx.text, 'fx', fx.from);
+        db.prepare('UPDATE cmd_life_log SET data = ? WHERE id = ?').run(JSON.stringify({ fx }), lid);
+        break;
+      }
       case 'dual': { const p = P(body.pid); p.dual = !!Number(body.on); log(p.dual ? `${p.name} juega con dos comandantes` : `${p.name} juega con un comandante`); break; }
       // Deshacer un apunte del historial (el último de vidas, veneno o comandante que no esté deshecho)
       case 'undo': {
@@ -200,6 +211,12 @@ function apply(eventId, podId, byId, body) {
           if (dt.stat) { const t = (state.tstats || {})[dt.stat.pid]; if (t) { t.n = Math.max(0, t.n - 1); t.ms = Math.max(0, t.ms - dt.stat.ms); } }
           state.ot = dt.prevOt || null;
           curTurn = state.turn;
+          db.prepare('UPDATE cmd_life_log SET undone = 1 WHERE id = ?').run(r.id);
+          log(`Deshecho: ${r.text}`, 'undo', null);
+          break;
+        }
+        if (r.kind === 'fx') {
+          FX.run(state, JSON.parse(r.data).fx, -1);
           db.prepare('UPDATE cmd_life_log SET undone = 1 WHERE id = ?').run(r.id);
           log(`Deshecho: ${r.text}`, 'undo', null);
           break;
@@ -224,6 +241,12 @@ function apply(eventId, podId, byId, body) {
           if (dt.stat) { state.tstats = state.tstats || {}; const t = state.tstats[dt.stat.pid] = state.tstats[dt.stat.pid] || { n: 0, ms: 0, max: 0 }; t.n++; t.ms += dt.stat.ms; }
           state.ot = dt.nextOt || null;
           curTurn = state.turn;
+          db.prepare('UPDATE cmd_life_log SET undone = 0 WHERE id = ?').run(r.id);
+          log(`Rehecho: ${r.text}`, 'redo', null);
+          break;
+        }
+        if (r.kind === 'fx') {
+          FX.run(state, JSON.parse(r.data).fx, 1);
           db.prepare('UPDATE cmd_life_log SET undone = 0 WHERE id = ?').run(r.id);
           log(`Rehecho: ${r.text}`, 'redo', null);
           break;
@@ -308,6 +331,7 @@ function apply(eventId, podId, byId, body) {
         if (prev && !body.pid && played.includes(next.id)) { lap++; played = [next.id]; }
         else if (!played.includes(next.id)) played = [...played, next.id];
         state.turn = { pid: next.id, n: prev ? prev.n + 1 : 1, lap, played, at: now };
+        FX.snap(state, `V${lap}`);
         // Se acabó el tiempo de ronda: a partir de aquí se cuentan los turnos extra
         if (prev && !body.pid && !state.ot && pod.timer_end && new Date(pod.timer_end).getTime() <= now) { state.ot = { base: prev.n }; txt += ' · tiempo cumplido, empiezan los turnos extra'; }
         curTurn = state.turn;
@@ -387,6 +411,7 @@ function finish(eventId, podId, byId, winnerId) {
         .run(winner.id, JSON.stringify(order), byId, podId);
     }
     state.done = { winner: winner.id, order, at: Date.now(), auto: !!ev.life_auto };
+    FX.snap(state, 'Fin');
     const wname = two(state) ? [winner, ...mates(state, winner)].map(q => q.name).join(' y ') : winner.name;
     state.log.unshift({ at: Date.now(), by: byId, txt: `${wname} ${two(state) ? 'ganan' : 'gana'} la mesa` });
     note(podId, byId, 'finish', winner.id, two(state) ? `${wname} ganan la mesa · pierden ${out.map(p => p.name).join(' y ')}` : `${wname} gana la mesa · ${order.map((id, i) => `${i + 1}º ${state.players.find(p => p.id === id).name}`).join(', ')}`);

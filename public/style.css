@@ -2089,3 +2089,35 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .cpick.compact .cp-card { align-items: center; }
 .cpick.compact .cp-addin { position: relative; top: auto; right: auto; transform: none; order: 2; margin-right: 36px; flex: none; }
 .cpick.compact .cp-card.has-add .cp-info { padding-right: 8px; flex: 1; order: 1; }
+/* Contador (versión de pruebas): ⚔ para arrastrar daño, hoja de efectos y resumen */
+.lf-atk { touch-action: none; cursor: grab; font-size: 16px !important; min-width: 42px; background: #141414 !important; color: #f47700 !important; border: 2px solid #f47700 !important; }
+.lf-atk:active { cursor: grabbing; }
+.lf-arrowsvg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.lf-dragging .lf-p { transition: box-shadow .1s; }
+.lf-p.lf-drop { box-shadow: inset 0 0 0 5px #f47700, 0 0 0 4px rgba(244,119,0,.5) !important; }
+.lf-dropall .lf-grid::after { content: 'A todos los rivales'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; background: #f47700; color: #141414; font: 800 16px var(--font); padding: 14px 18px; border-radius: 99px; box-shadow: 0 0 0 8px rgba(244,119,0,.3); pointer-events: none; }
+.lf-grid { position: relative; }
+.lf-fx .lf-fxrow { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: start; margin: 8px 0; }
+.lf-fx .lf-fxrow > span { color: #aaa; font: 600 13px var(--font); padding-top: 10px; }
+.lf-fx .lf-turns button small { opacity: .7; }
+.lf-fx .lf-fxtypes button[disabled] { opacity: .35; }
+.lf-fxn { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 8px; }
+.lf-fxn b { font: 800 56px/1 var(--font); min-width: 2.2ch; text-align: center; color: #f47700; }
+.lf-fxn button { min-width: 56px; min-height: 52px; border-radius: 12px; border: 1px solid #444; background: #222; color: #fff; font: 700 18px var(--font); }
+.lf-fxq { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; }
+.lf-fxq button { min-width: 46px; min-height: 42px; border-radius: 10px; border: 1px solid #444; background: #1b1b1b; color: #ddd; font: 600 16px var(--font); }
+.lf-fxq button.on { background: #f47700; color: #141414; border-color: #f47700; }
+.lf-fxpv { list-style: none; margin: 6px 0 12px; padding: 10px 12px; background: #161616; border-radius: 10px; display: grid; gap: 6px; font-size: 14px; }
+.lf-fxpv li span { display: inline-block; min-width: 90px; color: #aaa; }
+.lf-fxpv:empty { display: none; }
+.lf-kill button.sug { outline: 3px solid #f47700; } .lf-kill button small { display: block; font-size: 10px; opacity: .8; }
+.lf-sum .lf-chart { width: 100%; height: auto; background: #141414; border-radius: 10px; }
+.lf-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 12px; font-size: 13px; } .lf-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.lf-mx td, .lf-mx th { text-align: center; } .lf-mx td:first-child { text-align: left; }
+.lf-sumb { display: block; margin: 4px auto; }
+.lf-fx .lf-turns { display: flex !important; flex-wrap: wrap; gap: 6px; grid-template-columns: none !important; }
+.lf-fx .lf-turns button { flex: none; width: auto; min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.lf-fx h2 { margin-bottom: 4px; }
+@media (min-width: 640px) { .lf-fxcols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; } .lf-fxn { margin-top: 4px; } }
+.lf-sum .lf-chart { max-height: 42vh; }
+.lf-fxpv { background: #f2f0ec; color: #222; } .lf-fxpv li span { color: #666; }
