@@ -90,7 +90,7 @@ function absUrl(req, path) {
 function head(title, s, extra = '') {
   return html`<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · ${s.store_name}</title>
+<title>${title} · MoguDeck</title><meta name="application-name" content="MoguDeck"><meta name="apple-mobile-web-app-title" content="MoguDeck">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=Roboto+Flex:opsz,wght@8..144,300..800&display=swap">
 <link rel="stylesheet" href="/static/style.css">
