@@ -2161,3 +2161,9 @@ body.lifep #life.turn .lf { padding: env(safe-area-inset-right) env(safe-area-in
 /* Antes de empezar los turnos: el contador se ve pero no se toca (salvo mulligans) */
 .lf-wait .lf-p .lz, .lf-wait .lf-p .lf-tax, .lf-wait .lf-p .lf-tags, .lf-wait .lf-p footer button:not([data-mull]):not([data-art]) { pointer-events: none; opacity: .35; }
 .lf-wait .lf-p .lf-life b { opacity: .6; }
+/* Abierta como app desde la pantalla de inicio del iPhone: el menú de abajo se aparta de la barra de inicio */
+@media (max-width: 860px) and (display-mode: standalone) {
+  .tabbar { padding-bottom: calc(6px + max(env(safe-area-inset-bottom), 24px)); }
+  .pub { padding-bottom: calc(var(--tab-h) + 64px + env(safe-area-inset-bottom)); }
+  .jfoot { padding-bottom: calc(var(--tab-h) + 48px + env(safe-area-inset-bottom)); }
+}
