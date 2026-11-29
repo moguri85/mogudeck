@@ -887,6 +887,15 @@ body.admin { background: var(--bg); }
 .sidenav a { padding: 10px 14px; border-radius: 12px; font-weight: 500; color: #3a3a3a; }
 .sidenav a:hover { background: #f4f4f4; color: var(--ink); }
 .sidenav a.on { background: var(--naranja-tint); color: var(--naranja-ink); box-shadow: inset 3px 0 0 var(--naranja); }
+.navgrp { margin-top: 6px; }
+.navgrp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px 14px 6px; font: 600 12px var(--font); letter-spacing: .04em; color: #8a8a8a; border-radius: 8px; user-select: none; }
+.navgrp > summary::-webkit-details-marker { display: none; }
+.navgrp > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border: solid #aaa; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.navgrp[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.navgrp > summary:hover { color: var(--ink); }
+.navgrp[open] > summary .navbadge.sum { display: none; }
+.navgrp > div { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; margin-left: 14px; border-left: 1px solid var(--line); }
+.navgrp > div a { padding: 8px 12px; }
 body.admin h1 { font: 500 30px/1.15 var(--display); letter-spacing: .2px; }
 body.admin h2 { font: 500 17px var(--display); letter-spacing: .3px; text-transform: none; }
 .panel { border-radius: var(--r); box-shadow: var(--shadow); border-color: var(--line); }
@@ -910,7 +919,7 @@ body.admin .tbl th { background: #fafafa; }
   .navtoggle { font-size: 22px; width: 44px; height: 44px; }
   .sidenav { position: fixed; inset: 52px 0 0 0; top: 52px; height: auto; max-height: none; z-index: 30; padding: 12px; gap: 4px;
     box-shadow: 0 20px 40px -20px rgba(0,0,0,.4); }
-  .sidenav a { padding: 14px 16px; font-size: 16px; }
+  .sidenav a { padding: 14px 16px; font-size: 16px; } .navgrp > div a { padding: 12px 14px; } .navgrp > summary { font-size: 13px; padding: 12px 16px 8px; }
   .content { padding: 16px 12px 70px; }
   body.admin h1 { font-size: 24px; }
   .panel { padding: 14px; }

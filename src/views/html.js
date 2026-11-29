@@ -98,27 +98,53 @@ function head(title, s, extra = '') {
 <style>:root{--accent:${s.accent && s.accent !== '#e4572e' ? s.accent : '#f47700'}}</style><script>window.__BASE=${json(config.basePath)};window.__ME=${json((() => { const a = require('../reqctx').get().account; return a ? { key: a.person, name: a.name } : null; })())}</script>${extra}</head>`;
 }
 
+// Menú del admin agrupado. [ruta, texto, rol, ajuste que lo activa, otras rutas que lo marcan]
 const NAV = [
   ['/admin', 'Inicio', 'staff'],
-  ['/admin/torneos', 'Torneos', 'staff'],
-  ['/admin/commander', 'Commander', 'staff'],
-  ['/admin/auditoria', 'Auditoría', 'staff'],
-  ['/admin/sorteo', 'Sorteos', 'staff'],
-  ['/admin/plantillas', 'Plantillas', 'staff'],
-  ['/admin/qr', 'QR y mesas', 'staff'],
-  ['/admin/premios', 'Premios y rondas', 'staff', 'prizes'],
-  ['/admin/liga', 'Ligas', 'staff'],
-  ['/admin/jugadores', 'Jugadores', 'staff', null, ['/admin/cuentas', '/admin/vincular', '/admin/usuarios']],
-  ['/admin/meta', 'Meta', 'staff'],
-  ['/admin/comunidad', 'Comunidad', 'staff'],
-  ['/admin/calendario', 'Calendario', 'staff', 'calendar'],
-  ['/admin/riftbound', 'Riftbound', 'staff', 'riftbound'],
-  ['/admin/magic', 'Magic', 'staff', 'eventlink'],
-  ['/admin/caja', 'Caja', 'staff', 'cash'],
-  ['/admin/guia', 'Guía Melee', 'staff'],
-  ['/admin/ajustes', 'Ajustes', 'admin'],
-  ['/admin/copias', 'Copias de seguridad', 'admin'],
+  { g: 'Eventos', items: [
+    ['/admin/torneos', 'Torneos', 'staff'],
+    ['/admin/commander', 'Commander', 'staff'],
+    ['/admin/calendario', 'Calendario', 'staff', 'calendar'],
+    ['/admin/magic', 'Magic (EventLink)', 'staff', 'eventlink'],
+    ['/admin/riftbound', 'Riftbound', 'staff', 'riftbound'],
+  ] },
+  { g: 'Día de torneo', items: [
+    ['/admin/qr', 'QR y mesas', 'staff'],
+    ['/admin/premios', 'Premios y rondas', 'staff', 'prizes'],
+    ['/admin/sorteo', 'Sorteos', 'staff'],
+    ['/admin/plantillas', 'Plantillas', 'staff'],
+    ['/admin/caja', 'Caja', 'staff', 'cash'],
+  ] },
+  { g: 'Jugadores', items: [
+    ['/admin/jugadores', 'Jugadores y cuentas', 'staff', null, ['/admin/cuentas', '/admin/vincular', '/admin/usuarios']],
+    ['/admin/liga', 'Ligas', 'staff'],
+    ['/admin/meta', 'Meta', 'staff'],
+    ['/admin/comunidad', 'Comunidad', 'staff'],
+  ] },
+  { g: 'Sistema', items: [
+    ['/admin/auditoria', 'Auditoría', 'staff'],
+    ['/admin/guia', 'Guía Melee', 'staff'],
+    ['/admin/ajustes', 'Ajustes', 'admin'],
+    ['/admin/copias', 'Copias de seguridad', 'admin'],
+  ] },
 ];
+// Contadores que salen al lado de cada opción (y sumados en su grupo si está cerrado)
+const NAV_BADGES = {
+  '/admin': () => [require('../syncwarn').count(), 'Avisos de sincronización'],
+  '/admin/comunidad': () => [require('../db').feature('moments') ? require('../community').momentsPending() : 0, 'Fotos por revisar'],
+  '/admin/jugadores': () => [require('../accounts').pendingCount(), 'Solicitudes pendientes'],
+};
+function sideNav(user, s, active) {
+  const ok = n => (n[2] === 'staff' || user.role === 'admin') && (!n[3] || s['feature_' + n[3]] === '1');
+  const badge = href => { try { return NAV_BADGES[href] ? NAV_BADGES[href]() : [0]; } catch (e) { return [0]; } };
+  const link = ([href, label, , , also]) => { const [n, t] = badge(href); return html`<a href="${href}" class="${active(href, also) ? 'on' : ''}">${label}${n ? html` <span class="navbadge" title="${t}">${n}</span>` : ''}</a>`; };
+  return NAV.map(n => {
+    if (Array.isArray(n)) return ok(n) ? link(n) : '';
+    const items = n.items.filter(ok); if (!items.length) return '';
+    const on = items.some(([h, , , , also]) => active(h, also)), sum = items.reduce((t, [h]) => t + (badge(h)[0] || 0), 0);
+    return html`<details class="navgrp" data-g="${n.g}" ${on ? 'open data-on' : ''}><summary>${n.g}${sum ? html` <span class="navbadge sum">${sum}</span>` : ''}</summary><div>${items.map(link)}</div></details>`;
+  });
+}
 
 function adminPage(req, title, body, { extraHead = '', flash = null } = {}) {
   const s = settings();
@@ -135,8 +161,7 @@ function adminPage(req, title, body, { extraHead = '', flash = null } = {}) {
     <form method="post" action="/admin/logout"><button class="link">Salir</button></form></nav>
 </header>
 <div class="shell">
-<aside class="sidenav">${NAV.filter(n => (n[2] === 'staff' || user.role === 'admin') && (!n[3] || s['feature_' + n[3]] === '1')).map(([href, label, , , also]) =>
-    html`<a href="${href}" class="${active(href, also) ? 'on' : ''}">${label}${href === '/admin' ? (() => { const n = require('../syncwarn').count(); return n ? html` <span class="navbadge" title="Avisos de sincronización">${n}</span>` : ''; })() : ''}${href === '/admin/comunidad' ? (() => { const n = require('../db').feature('moments') ? require('../community').momentsPending() : 0; return n ? html` <span class="navbadge" title="Fotos por revisar">${n}</span>` : ''; })() : ''}${href === '/admin/jugadores' ? (() => { const n = require('../accounts').pendingCount(); return n ? html` <span class="navbadge" title="Solicitudes pendientes">${n}</span>` : ''; })() : ''}</a>`)}</aside>
+<aside class="sidenav">${sideNav(user, s, active)}</aside>
 <main class="content">
 ${f ? html`<div class="flash ${req.query.err ? 'err' : ''}">${f}</div>` : ''}
 <h1>${title}</h1>

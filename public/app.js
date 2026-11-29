@@ -2,6 +2,15 @@
 document.addEventListener('click', e => {
   if (e.target.closest('.sidenav a')) document.body.classList.remove('navopen');
 });
+// Grupos del menú: recuerda cuáles has abierto o cerrado (el de la página actual siempre abierto)
+(function () {
+  let st = {}; try { st = JSON.parse(localStorage.getItem('navgrp') || '{}'); } catch (e) { /* sin almacenamiento */ }
+  document.querySelectorAll('.navgrp').forEach(d => {
+    const g = d.dataset.g;
+    if (!d.hasAttribute('data-on')) d.open = st[g] !== 0;
+    d.addEventListener('toggle', () => { st[g] = d.open ? 1 : 0; try { localStorage.setItem('navgrp', JSON.stringify(st)); } catch (e) { /* nada */ } });
+  });
+})();
 
 // Buscador de jugadores (fichas) con sugerencias: rellena un campo oculto con la clave de la ficha elegida
 (function () {
