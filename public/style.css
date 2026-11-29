@@ -2158,3 +2158,6 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 body.lifep .lf { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* Girado 90º: el borde de arriba de la pantalla es el izquierdo del contador, el de abajo el derecho, etc. */
 body.lifep #life.turn .lf { padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top); }
+/* Antes de empezar los turnos: el contador se ve pero no se toca (salvo mulligans) */
+.lf-wait .lf-p .lz, .lf-wait .lf-p .lf-tax, .lf-wait .lf-p .lf-tags, .lf-wait .lf-p footer button:not([data-mull]):not([data-art]) { pointer-events: none; opacity: .35; }
+.lf-wait .lf-p .lf-life b { opacity: .6; }

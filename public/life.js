@@ -66,6 +66,7 @@
   }
   function take(j) { if (j && j.state && j.version >= ver) { st = j.state; ver = j.version; info = j; if (j.now) skew = j.now - Date.now(); } }
   async function act(body, optimistic) {
+    if (blocked(body)) { load(true); return; }
     if (CAS) return casualAct(body, optimistic);
     if (!mine()) { err = 'Para anotar, di quién eres (arriba).'; render(); return; }
     if (optimistic) { optimistic(); render(); }
@@ -323,10 +324,14 @@
       <a class="lf-back" href="${B}/">← Volver</a></div>`;
   }
 
+  // Hasta que no se empiezan los turnos no se apunta nada (solo mulligans y preparar la mesa)
+  const waiting = () => !!st && !st.turn && !st.done && !st.sudden;
+  const PLAY = ['life', 'fx', 'cmd', 'poison', 'kill', 'holder', 'day', 'altwin', 'dual'];
+  const blocked = b => waiting() && (PLAY.includes(b.op) || (b.op === 'extra' && b.key !== 'mull'));
   // Toques: un toque es ±1; si mantienes pulsado, ±5 y repite mientras sigas pulsando
   function bump(pid, d) {
     const p = st.players.find(x => x.id === pid);
-    if (!p || p.out || st.done) return;
+    if (!p || p.out || st.done || waiting()) return;
     p.life += d; shareLocal(p);
     const b = bubbles[pid] = bubbles[pid] || { v: 0, t: null };
     b.v += d; clearTimeout(b.t); b.t = setTimeout(() => { delete bubbles[pid]; render(); }, 1400);
@@ -418,6 +423,7 @@
   const taxBtn = p => (exOn('tax') && !p.out && !arrange ? `<button class="lf-tax" data-tax="${p.id}" aria-label="Sumar un lanzamiento del comandante de ${esc(p.name)}" title="Impuesto de comandante: toca cada vez que lo lances">Impuesto +${2 * ((p.x || {}).tax || 0)}</button>` : '');
   // Cambios locales (se ven al momento; el servidor o el motor casual hacen el resto)
   function mut(b) {
+    if (blocked(b)) return;
     const P = x => st.players.find(q => q.id === Number(x));
     if (b.op === 'extra') { const p = P(b.pid); p.x = p.x || {}; p.x[b.key] = Math.max(0, (p.x[b.key] || 0) + Number(b.d)); }
     else if (b.op === 'holder') st[b.key] = b.pid ? Number(b.pid) : null;
@@ -489,7 +495,7 @@
             <button data-kill="${p.id}" data-by="" class="ghost">Se rinde</button></div><button data-alive="${p.id}" class="link">Aún sigue vivo</button></div>`
         : st.sudden ? `<div class="lf-sudden"><span>¿Quién le hace daño?</span><div>${others.filter(o => !o.out).map(o => `<button data-kill="${p.id}" data-by="${o.id}" data-how="dano">${esc(o.name)}</button>`).join('')}</div></div>`
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
-            <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
+            <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : waiting() && mine() ? '<small class="lf-tip">Empieza los turnos para apuntar</small>' : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
         ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
@@ -741,6 +747,7 @@
   function render() {
     if (drag && drag.moved) { drag.pending = true; return; } // a mitad de arrastrar no se repinta (se perdería la flecha)
     root.classList.toggle('lf-nosigns', !signs);
+    root.classList.toggle('lf-wait', waiting());
     // Si se está escribiendo en un campo, se conserva al repintar (llegan cambios en directo mientras tanto)
     const ae = document.activeElement;
     if (ae && ae.name && root.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
@@ -887,7 +894,7 @@
   }
   if (BETA) {
     root.addEventListener('pointerdown', e => {
-      if (drag || e.button > 0 || !st || st.done || arrange || fx || summary || sheet || hist || turnSheet || !mine()) return;
+      if (drag || e.button > 0 || !st || st.done || waiting() || arrange || fx || summary || sheet || hist || turnSheet || !mine()) return;
       if (e.target.closest('.lf-sheet, .lf-bar, .lf-menu, .lf-kill, .lf-out, .lf-cpass, .lf-cur')) return;
       const pe = e.target.closest('.lf-p[data-pid]'); if (!pe) return;
       const p = byPid(pe.dataset.pid); if (!p || p.out) return;
