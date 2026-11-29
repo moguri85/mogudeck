@@ -249,7 +249,7 @@ r.post('/commander/:id/apuntarme', (req, res) => {
   if (!req.account) return res.redirect('/entrar?next=' + encodeURIComponent(`/commander/${id}#apuntarse`));
   const next = req.body.next === '/cuenta' ? '/cuenta' : `/commander/${id}`;
   try {
-    const out = C.signup(id, req.account, req.account.key, req.account.name, req.account.nick);
+    const out = C.signup(id, req.account, req.account.key, req.account.name, req.account.nick, req.body.mate);
     const ev = C.getEvent(id);
     back(res, next, out.already ? 'Ya estabas apuntado' : out.waitlist ? `Estás en la lista de espera: si alguien se borra, entras solo${require('../tgbot').enabled() ? ' y te avisamos por Telegram si lo tienes activado' : ' (lo verás en Mi cuenta)'}` : `¡Apuntado!${ev.price_cents != null ? ` Paga la inscripción (${money(ev.price_cents)}) en la tienda antes de empezar.` : ''}`);
   } catch (e) { back(res, next, e.message, true); }

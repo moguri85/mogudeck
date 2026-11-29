@@ -54,10 +54,20 @@ function podInfo(eventId, podId) {
   const players = db.prepare(`SELECT s.seat, p.id, p.name, p.username, p.deck FROM cmd_seats s JOIN cmd_players p ON p.id = s.player_id WHERE s.pod_id = ? ORDER BY s.seat`).all(podId);
   return { pod, players };
 }
+// Dos Cabezas: 60 vidas y veneno compartidos por la pareja; 30 de daño de comandante a un jugador elimina a la pareja. Los turnos son por pareja.
+const LIM_FFA = { cmd: 21, poison: 10 }, LIM_2HG = { cmd: 30, poison: 60 };
 function fresh(ev, players) {
-  const start = [20, 25, 30, 40].includes(ev.life_start) ? ev.life_start : 40;
-  return { start, players: players.map(p => ({ id: p.id, name: C.pubName(p), deck: p.deck || '', seat: p.seat, life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })), log: [], done: null, turn: null, tstats: {}, ot: null, monarch: null, init: null, day: null, startedAt: null };
+  const two = C.is2hg(ev) && players.length === 4;
+  const start = two ? 60 : [20, 25, 30, 40].includes(ev.life_start) ? ev.life_start : 40;
+  return { start, mode: two ? '2hg' : 'ffa', lim: two ? LIM_2HG : LIM_FFA,
+    players: players.map(p => ({ id: p.id, name: C.pubName(p), deck: p.deck || '', seat: p.seat, team: two ? (p.seat <= 2 ? 0 : 1) : null, life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })), log: [], done: null, turn: null, tstats: {}, ot: null, monarch: null, init: null, day: null, startedAt: null };
 }
+const lim = st => st.lim || LIM_FFA;
+const two = st => st.mode === '2hg';
+const mates = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
+const leader = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team).sort((a, b) => a.seat - b.seat)[0] : p);
+// Vidas y veneno de la pareja: lo que le pasa a uno le pasa al otro
+const share = (st, p) => { for (const q of mates(st, p)) { q.life = p.life; q.poison = p.poison; } };
 function load(eventId, podId, create = true) {
   const ev = C.getEvent(eventId);
   if (!ev) throw new LifeError('Torneo no encontrado');
@@ -94,12 +104,12 @@ const cmdKey = fromId => (fromId < 0 ? `${-fromId}b` : String(fromId));
 const EXK = { tax: 'impuesto de comandante', energy: 'energía', exp: 'experiencia' };
 const HOLD = { monarch: 'el Monarca', init: 'la Iniciativa' };
 const mmss = ms => { const x = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
-const dead = p => !p.out && (p.life <= 0 || p.poison >= 10 || Object.values(p.cmd).some(v => v >= 21));
+const dead = (p, l = LIM_FFA) => !p.out && (p.life <= 0 || p.poison >= l.poison || Object.values(p.cmd).some(v => v >= l.cmd));
 // Quién parece haberle eliminado (para sugerirlo): daño de comandante letal, o el que más daño de comandante le ha hecho
-function guess(p) {
-  const lethal = Object.entries(p.cmd).find(([, v]) => v >= 21);
+function guess(p, l = LIM_FFA) {
+  const lethal = Object.entries(p.cmd).find(([, v]) => v >= l.cmd);
   if (lethal) return { killer: parseInt(lethal[0], 10), how: 'comandante' };
-  if (p.poison >= 10) return { killer: null, how: 'veneno' };
+  if (p.poison >= l.poison) return { killer: null, how: 'veneno' };
   return { killer: null, how: 'dano' };
 }
 
@@ -158,12 +168,12 @@ function apply(eventId, podId, byId, body) {
     switch (body.op) {
       case 'life': {
         const p = P(body.pid); if (p.out) throw new LifeError(`${p.name} ya está eliminado`);
-        const b = p.life; p.life = Math.max(-99, Math.min(999, p.life + d));
+        const b = p.life; p.life = Math.max(-99, Math.min(999, p.life + d)); share(state, p);
         trackChange(podId, byId, 'life', p.id, null, b, p.life, p.life);
         break;
       }
       case 'poison': {
-        const p = P(body.pid); const b = p.poison; p.poison = Math.max(0, Math.min(99, p.poison + d));
+        const p = P(body.pid); const b = p.poison; p.poison = Math.max(0, Math.min(99, p.poison + d)); share(state, p);
         trackChange(podId, byId, 'poison', p.id, null, b, p.poison, p.life);
         break;
       }
@@ -171,9 +181,10 @@ function apply(eventId, podId, byId, body) {
       case 'cmd': {
         const p = P(body.pid), f = P(body.from);
         if (p.id === f.id) throw new LifeError('El daño de comandante es de otro jugador');
+        if (two(state) && p.team === f.team) throw new LifeError('Es de tu pareja: el daño de comandante solo lo hacen los rivales');
         const slot = Number(body.slot) === 1 ? 1 : 0, key = slot ? `${f.id}b` : String(f.id);
         const cur = p.cmd[key] || 0, nv = Math.max(0, Math.min(99, cur + d));
-        p.cmd[key] = nv; p.life = Math.max(-99, p.life - (nv - cur));
+        p.cmd[key] = nv; p.life = Math.max(-99, p.life - (nv - cur)); share(state, p);
         trackChange(podId, byId, 'cmd', p.id, slot ? -f.id : f.id, cur, nv, p.life);
         break;
       }
@@ -198,6 +209,7 @@ function apply(eventId, podId, byId, body) {
         if (r.kind === 'life') p.life -= r.delta;
         else if (r.kind === 'poison') p.poison = Math.max(0, p.poison - r.delta);
         else { const k = cmdKey(r.from_id); p.cmd[k] = Math.max(0, (p.cmd[k] || 0) - r.delta); p.life += r.delta; }
+        share(state, p);
         db.prepare('UPDATE cmd_life_log SET undone = 1 WHERE id = ?').run(r.id);
         log(`Deshecho: ${history(eventId, podId, 400).find(h => h.id === r.id).txt}`, 'undo', p.id);
         break;
@@ -221,6 +233,7 @@ function apply(eventId, podId, byId, body) {
         if (r.kind === 'life') p.life += r.delta;
         else if (r.kind === 'poison') p.poison = Math.max(0, p.poison + r.delta);
         else { const k = cmdKey(r.from_id); p.cmd[k] = Math.max(0, (p.cmd[k] || 0) + r.delta); p.life -= r.delta; }
+        share(state, p);
         db.prepare('UPDATE cmd_life_log SET undone = 0 WHERE id = ?').run(r.id);
         log(`Rehecho: ${history(eventId, podId, 400).find(h => h.id === r.id).txt}`, 'redo', p.id);
         break;
@@ -230,19 +243,26 @@ function apply(eventId, podId, byId, body) {
         if (p.out) break;
         const killer = body.killer ? P(body.killer) : null;
         if (killer && killer.id === p.id) throw new LifeError('Para eliminarse a sí mismo, elige «Nadie / se rinde»');
-        p.out = true; p.killer = killer ? killer.id : null;
-        p.how = HOW[body.how] ? body.how : guess(p).how;
-        p.ord = state.players.filter(q => q.out).length;
-        db.prepare('INSERT OR REPLACE INTO cmd_kills (pod_id, victim_id, killer_id, how, ord) VALUES (?, ?, ?, ?, ?)').run(podId, p.id, p.killer, p.how, p.ord);
-        log(killer ? `${killer.name} elimina a ${p.name}` : `${p.name} queda fuera (${HOW[p.how]})`, 'kill', p.id);
+        if (killer && two(state) && killer.team === p.team) throw new LifeError('Es de su pareja: elige a un rival');
+        // En Dos Cabezas cae la pareja entera
+        const how = HOW[body.how] ? body.how : guess(p, lim(state)).how;
+        for (const q of [p, ...mates(state, p)].filter(q => !q.out)) {
+          q.out = true; q.killer = killer ? killer.id : null; q.how = how;
+          q.ord = state.players.filter(o => o.out).length;
+          db.prepare('INSERT OR REPLACE INTO cmd_kills (pod_id, victim_id, killer_id, how, ord) VALUES (?, ?, ?, ?, ?)').run(podId, q.id, q.killer, q.how, q.ord);
+        }
+        const who = two(state) ? [p, ...mates(state, p)].map(q => q.name).join(' y ') : p.name;
+        log(killer ? `${killer.name} elimina a ${who}` : `${who} ${two(state) ? 'quedan' : 'queda'} fuera (${HOW[how]})`, 'kill', p.id);
         break;
       }
       case 'revive': {
         const p = P(body.pid);
         if (!p.out) break;
-        p.out = false; p.killer = null; p.how = null; p.ord = null;
-        if (p.life <= 0) p.life = 1;
-        db.prepare('DELETE FROM cmd_kills WHERE pod_id = ? AND victim_id = ?').run(podId, p.id);
+        for (const q of [p, ...mates(state, p)]) {
+          q.out = false; q.killer = null; q.how = null; q.ord = null;
+          if (q.life <= 0) q.life = 1;
+          db.prepare('DELETE FROM cmd_kills WHERE pod_id = ? AND victim_id = ?').run(podId, q.id);
+        }
         state.players.filter(q => q.out).sort((a, b) => a.ord - b.ord).forEach((q, i) => { q.ord = i + 1; db.prepare('UPDATE cmd_kills SET ord = ? WHERE pod_id = ? AND victim_id = ?').run(q.ord, podId, q.id); });
         log(`${p.name} vuelve a la partida`, 'revive', p.id);
         break;
@@ -264,7 +284,11 @@ function apply(eventId, podId, byId, body) {
         if (!all.some(q => !q.out)) break;
         const prev = state.turn;
         let next;
-        if (body.pid) next = P(body.pid);
+        if (two(state)) { // por parejas: el turno lo lleva el 1º de la pareja y pasa a la otra pareja
+          if (body.pid) next = leader(state, P(body.pid));
+          else if (!prev) next = all.find(q => !q.out);
+          else { const cur = P(prev.pid); next = leader(state, all.find(q => q.team !== cur.team && !q.out) || cur); }
+        } else if (body.pid) next = P(body.pid);
         else if (body.to && prev) next = P(body.to);
         else if (!prev) next = all.find(q => !q.out);
         else { const i = all.findIndex(q => q.id === prev.pid); next = [...all.slice(i + 1), ...all.slice(0, i + 1)].find(q => !q.out); }
@@ -287,7 +311,7 @@ function apply(eventId, podId, byId, body) {
         // Se acabó el tiempo de ronda: a partir de aquí se cuentan los turnos extra
         if (prev && !body.pid && !state.ot && pod.timer_end && new Date(pod.timer_end).getTime() <= now) { state.ot = { base: prev.n }; txt += ' · tiempo cumplido, empiezan los turnos extra'; }
         curTurn = state.turn;
-        const lid = log(`Vuelta ${lap}: turno de ${next.name}${txt}`, 'turn', next.id);
+        const lid = log(`Vuelta ${lap}: turno de ${two(state) ? [next, ...mates(state, next)].map(q => q.name).join(' y ') : next.name}${txt}`, 'turn', next.id);
         db.prepare('UPDATE cmd_life_log SET data = ? WHERE id = ?').run(JSON.stringify({ prevTurn: prev || null, prevOt, stat, nextTurn: state.turn, nextOt: state.ot || null }), lid);
         break;
       }
@@ -347,12 +371,14 @@ function finish(eventId, podId, byId, winnerId) {
     if (ev.status !== 'running') throw new LifeError('El torneo no está en juego');
     if (pod.reported) throw new LifeError('Esta mesa ya tiene resultado');
     if (!x.players.some(p => p.id === byId)) throw new LifeError('Solo puede anotar alguien de la mesa');
-    const alive = state.players.filter(p => !p.out);
+    let alive = state.players.filter(p => !p.out);
+    if (two(state) && alive.length && alive.every(p => p.team === alive[0].team)) alive = [leader(state, alive[0])];
     // Solo hay ganador cuando queda uno en pie (por daño, veneno, rendición o desempate): nunca por vidas
+    if (alive.length !== 1 && two(state)) throw new LifeError('La mesa acaba cuando solo queda una pareja en pie. Si se acaba el tiempo, haced el desempate y marcad como eliminada a la pareja que lo pierda.');
     if (alive.length !== 1) throw new LifeError(alive.length ? 'La mesa acaba cuando solo queda uno en pie. Si se acaba el tiempo, haced el desempate y marcad como eliminados a los que lo pierdan.' : 'No queda nadie en pie');
     const winner = alive[0];
-    const out = state.players.filter(p => p.out).sort((a, b) => b.ord - a.ord);
-    const order = [winner, ...out].map(p => p.id);
+    const out = state.players.filter(p => p.out && p.id !== winner.id && !mates(state, winner).includes(p)).sort((a, b) => b.ord - a.ord);
+    const order = [winner, ...mates(state, winner), ...out].map(p => p.id);
     if (ev.life_auto) {
       C.reportPod(podId, { order });
       C.clearProposal(podId);
@@ -361,8 +387,9 @@ function finish(eventId, podId, byId, winnerId) {
         .run(winner.id, JSON.stringify(order), byId, podId);
     }
     state.done = { winner: winner.id, order, at: Date.now(), auto: !!ev.life_auto };
-    state.log.unshift({ at: Date.now(), by: byId, txt: `${winner.name} gana la mesa` });
-    note(podId, byId, 'finish', winner.id, `${winner.name} gana la mesa · ${order.map((id, i) => `${i + 1}º ${state.players.find(p => p.id === id).name}`).join(', ')}`);
+    const wname = two(state) ? [winner, ...mates(state, winner)].map(q => q.name).join(' y ') : winner.name;
+    state.log.unshift({ at: Date.now(), by: byId, txt: `${wname} ${two(state) ? 'ganan' : 'gana'} la mesa` });
+    note(podId, byId, 'finish', winner.id, `${wname} ${two(state) ? 'ganan' : 'gana'} la mesa · ${order.map((id, i) => `${i + 1}º ${state.players.find(p => p.id === id).name}`).join(', ')}`);
     db.prepare("UPDATE cmd_life SET state = ?, version = version + 1, updated_at = datetime('now') WHERE pod_id = ?").run(JSON.stringify(state), podId);
     const v = view(eventId, podId);
     setImmediate(() => bus.emit('change', podId, v.version));

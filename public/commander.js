@@ -23,6 +23,10 @@
   const byPlaces = () => snap.scoring === 'places';
   const winPts = size => (size >= 4 ? snap.pts.win4 : snap.pts.win3);
   const podPts = size => (byPlaces() ? snap.pts.places.slice(0, size).join('-') + ' pts' : `+${winPts(size)} al ganador`);
+  // Dos Cabezas: mesas de dos parejas (1º y 2º una pareja; 3º y 4º la otra)
+  const TWO = () => snap.format === '2hg';
+  const teamOfPod = (pod, x) => pod.players.filter(y => y.team === x.team);
+  const tname = list => list.map(y => esc(y.name)).join(' y ');
 
   function meCard() {
     if (!snap.roster.length) return '';
@@ -42,14 +46,29 @@
           : pod.winner === me.id ? `<span class="chip win">¡Ganaste! +${mine.got}</span>`
           : `<span class="chip loss">Ganó ${esc((pod.players.find(x => x.id === pod.winner) || {}).name || '')}</span>`;
       }
+      if (TWO()) {
+        const mate = pod.players.filter(x => x.team === mine.team && x.id !== me.id), riv = pod.players.filter(x => x.team !== mine.team);
+        if (pod.bye) main = `<div class="me-table"><span>Ronda ${snap.round}</span><b>—</b></div><div class="me-vs"><small>Descansáis esta ronda</small><strong>Ganáis la ronda sin jugar</strong></div>`;
+        else main = `<div class="me-table"><span>Mesa</span><b>${pod.table}</b></div>
+        <div class="me-vs"><small>${snap.roundKind === 'final' ? 'Final' : `Ronda ${snap.round}`} · con ${tname(mate)} · ${mine.team === 0 ? 'empezáis vosotros (sin robar el primer turno)' : 'empiezan ellos'}</small>
+        <div class="me-rivals"><span>Contra <b>${tname(riv)}</b> <em>${riv[0] ? riv[0].pts : 0} pts</em></span></div>${pod.reported ? `<span class="chip ${mine.place === 1 ? 'win' : 'loss'}">${mine.place === 1 ? `¡Ganasteis! +${mine.got}` : `Ganaron ${tname(riv)}`}</span>` : '<span class="chip live">Jugando</span>'}</div>`;
+      } else
       main = `<div class="me-table"><span>Mesa</span><b>${pod.table}</b></div>
         <div class="me-vs"><small>${snap.roundKind === 'final' ? 'Mesa final' : `Ronda ${snap.round}`} · ${mine.seat === 1 ? 'empiezas tú' : `tu turno: ${mine.seat}º de ${pod.size}`}</small>
         <div class="me-rivals">${pod.players.filter(x => x.id !== me.id).map(x => `<span>${turn(x.seat)} · <b>${esc(x.name)}</b> <em>${x.pts} pts${x.deck ? ' · ' + esc(x.deck) : ''}</em></span>`).join('')}</div>${status}</div>`;
-      if (!pod.reported && snap.status === 'running') {
+      if (!pod.reported && snap.status === 'running' && !pod.bye) {
         const lv = pod.life ? Object.values(pod.life).filter(x => !x.out).length : 0;
         main += `<a class="lifebtn" href="${B}/commander/${id}/vidas?mesa=${pod.id}">${pod.life ? `Contador de vidas · <b>${lv} en pie</b>` : 'Abrir contador de vidas'}</a>`;
       }
-      if (!pod.reported && snap.selfReport && byPlaces()) {
+      if (TWO() && !pod.reported && snap.selfReport && !pod.bye) {
+        const A = pod.players.filter(x => x.team === 0), Bt = pod.players.filter(x => x.team === 1), pick = state.pickWin[pod.id];
+        const sentTeam = pod.proposed ? pod.players.filter(x => x.team === (pod.players.find(y => y.id === pod.proposedWinner) || {}).team) : null;
+        main += `<div class="report">${pod.proposed ? `<div class="report-sent">Enviado: <b>ganan ${tname(sentTeam)}</b>. Falta que lo confirme la tienda. Si hay un error, vuelve a enviarlo.</div>` : ''}
+          <div class="report-h">¿Qué pareja ganó?</div>
+          <div class="report-b">${[A, Bt].map(t => `<button data-pickwin="${t[0].id}" data-pod="${pod.id}" class="${pick === t[0].id ? 'on' : ''}">${tname(t)}</button>`).join('')}</div>
+          ${pick ? `<div class="report-go"><button data-report="${pick}" data-pod="${pod.id}" class="jbtn big">Enviar: ganan ${tname(pod.players.filter(x => x.team === (pod.players.find(y => y.id === pick) || {}).team))}</button></div>` : ''}
+          <div class="report-msg" id="rep-msg" role="alert"></div></div>`;
+      } else if (!pod.reported && snap.selfReport && byPlaces()) {
         const nm = id => esc((pod.players.find(x => x.id === id) || {}).name || '');
         const ord = state.order[pod.id] || [];
         const sent = pod.proposed ? (pod.proposedDraw ? 'empate' : (pod.proposedOrder || [pod.proposedWinner]).map((id, i) => `${i + 1}º ${nm(id)}`).join(' · ')) : '';
@@ -128,7 +147,23 @@
     } catch (e) { if (msg) msg.textContent = e.message || 'No se pudo activar'; }
   }
 
+  function podCard2(pod) {
+    const mine = pod.players.some(x => isMe(x.id));
+    const q = norm(state.filter);
+    const hit = q && pod.players.some(x => norm(x.name).includes(q) || norm(x.username).includes(q));
+    const A = pod.players.filter(x => x.team === 0), Bt = pod.players.filter(x => x.team === 1);
+    const won = t => pod.reported && t.some(x => x.place === 1);
+    const lifeOf = t => { const lv = !pod.reported && pod.life && t[0] && pod.life[t[0].id]; return lv ? (lv.out ? 'fuera' : `<b class="hp">${lv.life}</b> vidas`) : ''; };
+    const row = (t, lbl) => `<div class="podc-p team ${won(t) ? 'win' : ''} ${t.some(x => isMe(x.id)) ? 'me' : ''}"><i>${lbl}</i><span>${tname(t)}${won(t) ? ' ' + window.UI.trophy : ''}${t.some(x => x.deck) ? `<small class="deck">${t.map(x => esc(x.deck || '—')).join(' · ')}</small>` : ''}</span><em>${pod.reported ? `+${t[0].got}` : lifeOf(t) || `${t[0] ? t[0].pts : 0} pts`}</em></div>`;
+    if (pod.bye) return `<div class="podc ${mine ? 'me' : ''} ${hit ? 'hit' : ''} done"><div class="podc-h"><b>Descansa</b><span>gana la ronda</span></div>${row(A, '—')}</div>`;
+    const status = !pod.reported ? '<span class="chip live sm">Jugando</span>' : '<span class="chip win sm">Terminada</span>';
+    return `<div class="podc ${mine ? 'me' : ''} ${hit ? 'hit' : ''} ${pod.reported ? 'done' : ''}">
+      <div class="podc-h"><b>Mesa ${pod.table}</b><span>Dos Cabezas · empieza la 1ª</span>${status}</div>${row(A, '1ª')}${row(Bt, '2ª')}
+      ${!pod.reported && snap.status === 'running' ? `<a class="podc-live" href="${B}/commander/${id}/vidas?mesa=${pod.id}">${pod.life ? 'Ver vidas en directo' : 'Contador de vidas'}</a>` : ''}
+    </div>`;
+  }
   function podCard(pod) {
+    if (TWO()) return podCard2(pod);
     const mine = pod.players.some(x => isMe(x.id));
     const q = norm(state.filter);
     const hit = q && pod.players.some(x => norm(x.name).includes(q) || norm(x.username).includes(q));
@@ -146,7 +181,7 @@
     if (state.view === 'az' && controls) {
       const az = pods.flatMap(p => p.players.map(x => ({ ...x, table: p.table }))).sort((a, b) => a.name.localeCompare(b.name))
         .filter(x => !q || norm(x.name).includes(q) || norm(x.username).includes(q));
-      body = `<div class="azlist">${az.map(x => `<div class="az ${isMe(x.id) ? 'me' : ''}"><span>${esc(x.name)}</span><b>Mesa ${x.table}</b><em>${x.seat === 1 ? 'empieza' : `juega ${x.seat}º`}</em></div>`).join('')}</div>`;
+      body = `<div class="azlist">${az.map(x => `<div class="az ${isMe(x.id) ? 'me' : ''}"><span>${esc(x.name)}</span><b>${TWO() && pods.find(p => p.table === x.table && p.bye) ? 'Descansa' : `Mesa ${x.table}`}</b><em>${TWO() ? (x.team === 0 ? '1ª pareja' : '2ª pareja') : x.seat === 1 ? 'empieza' : `juega ${x.seat}º`}</em></div>`).join('')}</div>`;
     } else {
       const list = q ? pods.filter(p => p.players.some(x => norm(x.name).includes(q) || norm(x.username).includes(q))) : pods;
       body = list.length ? `<div class="podgrid">${list.map(podCard).join('')}</div>` : '<p class="muted">Nadie coincide con ese nombre.</p>';
@@ -159,10 +194,10 @@
   function standingsPanel() {
     const rows = snap.standings.filter(s => s.played || s.form.length);
     if (!rows.length) return '<p class="muted">La clasificación aparecerá tras la primera ronda.</p>';
-    return `${snap.status === 'finished' ? podium(rows) : ''}<div class="tablewrap"><table class="tbl stand"><thead><tr><th>#</th><th>Jugador</th><th class="num">Pts</th><th class="num">Victorias</th><th>Rondas</th></tr></thead><tbody>
-      ${rows.map(s => `<tr class="${isMe(s.id) ? 'me' : ''} ${s.dropped != null ? 'dim' : ''}"><td class="rk">${s.rank}${s.champion ? ' ' + window.UI.trophy : ''}</td><td>${snap.profiles && s.pkey ? `<a class="plink" href="${B}/jugador/${encodeURIComponent(s.pkey)}">${esc(s.name)}</a>` : esc(s.name)}${s.dropped != null ? ' <small class="muted">(drop)</small>' : ''}${s.deck ? `<small class="deck">${esc(s.deck)}</small>` : ''}</td>
+    return `${snap.status === 'finished' ? podium(rows) : ''}<div class="tablewrap"><table class="tbl stand"><thead><tr><th>#</th><th>${TWO() ? 'Pareja' : 'Jugador'}</th><th class="num">Pts</th><th class="num">Victorias</th><th>Rondas</th></tr></thead><tbody>
+      ${rows.map(s => `<tr class="${isMe(s.id) || (s.ids || []).some(isMe) ? 'me' : ''} ${s.dropped != null ? 'dim' : ''}"><td class="rk">${s.rank}${s.champion ? ' ' + window.UI.trophy : ''}</td><td>${snap.profiles && s.pkey ? `<a class="plink" href="${B}/jugador/${encodeURIComponent(s.pkey)}">${esc(s.name)}</a>` : esc(s.name)}${s.dropped != null ? ' <small class="muted">(drop)</small>' : ''}${s.deck ? `<small class="deck">${esc(s.deck)}</small>` : ''}</td>
         <td class="num strong">${s.points}</td><td class="num">${s.wins}/${s.played}</td><td>${formDots(s.form, formChip)}</td></tr>`).join('')}
-      </tbody></table></div><p class="small muted">Solo cuentan los puntos: ganar en mesa de 4 = 4 pts, en mesa de 3 = 3 pts. Empatados a puntos comparten puesto.</p>`;
+      </tbody></table></div><p class="small muted">${TWO() ? esc(snap.scoringText) + '. Empatados a puntos comparten puesto.' : 'Solo cuentan los puntos: ganar en mesa de 4 = 4 pts, en mesa de 3 = 3 pts. Empatados a puntos comparten puesto.'}</p>`;
   }
 
   function roundsPanel() {

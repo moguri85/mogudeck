@@ -120,9 +120,20 @@ r.post('/sync', async (req, res) => {
   try { await sync.syncList(); back(res, '/admin', 'Sincronizado'); } catch (e) { back(res, '/admin', e.message, true); }
 });
 
+r.get('/conexiones', (req, res) => {
+  const last = db.prepare("SELECT * FROM sync_log ORDER BY id DESC LIMIT 1").get();
+  const errs = db.prepare("SELECT * FROM sync_log WHERE level IN ('error', 'warn') ORDER BY id DESC LIMIT 5").all();
+  const n = db.prepare("SELECT COUNT(*) c FROM tournaments WHERE COALESCE(source, 'melee') = 'melee'").get().c;
+  send(res, adminPage(req, 'Conexiones', html`${require('../views/html').connTabs('melee')}
+    <section class="panel"><h2>Melee</h2>
+      <p>Credenciales de la API: ${melee.configured() ? html`<span class="ok">configuradas en el servidor</span>` : html`<span class="warn">faltan en el .env</span>`}. Por seguridad no se guardan ni se muestran aquí.</p>
+      <div class="stats"><div><b>${n}</b><span>torneos de Melee</span></div><div><b>${last ? last.at : '—'}</b><span>última sincronización</span></div></div>
+      ${errs.length ? html`<h3>Últimos avisos</h3><ul class="small">${errs.map(e => html`<li><span class="muted">${e.at}</span> ${e.msg}</li>`)}</ul>` : ''}
+      <p class="small muted">Los torneos de Melee se leen solos cada pocos minutos. Todo lo que pasa con las fuentes está en <a href="/admin/log">Registro</a>.</p></section>`));
+});
 r.get('/log', (req, res) => {
   const rows = db.prepare('SELECT * FROM sync_log ORDER BY id DESC LIMIT 200').all();
-  send(res, adminPage(req, 'Registro de sincronización', html`<div class="tablewrap"><table class="tbl"><tbody>${rows.map(l => html`
+  send(res, adminPage(req, 'Conexiones', html`${require('../views/html').connTabs('log')}<h2>Registro de sincronización</h2><div class="tablewrap"><table class="tbl"><tbody>${rows.map(l => html`
     <tr class="${l.level}"><td class="nowrap">${l.at}</td><td>${l.level}</td><td>${l.msg}</td></tr>`)}</tbody></table></div>`));
 });
 
@@ -135,18 +146,29 @@ r.get('/torneos', (req, res) => {
   if (game) { sql += ' AND game = ?'; args.push(game); }
   if (status !== '') { sql += ' AND status = ?'; args.push(Number(status)); }
   sql += ' ORDER BY COALESCE(start_date, last_pair, first_seen) DESC LIMIT 300';
-  const ts = db.prepare(sql).all(...args);
+  const CST = { setup: 1, running: 2, finished: 4 };
+  const cmds = (!game || game === 'commander') ? db.prepare('SELECT e.*, (SELECT COUNT(*) FROM cmd_players p WHERE p.event_id = e.id AND COALESCE(p.waitlist, 0) = 0) np FROM cmd_events e ORDER BY COALESCE(start_date, created_at) DESC LIMIT 300').all()
+    .filter(e => status === '' || CST[e.status] === Number(status)) : [];
+  const ts = (game === 'commander' ? [] : db.prepare(sql).all(...args)).concat(cmds.map(e => ({ cmd: e, start_date: e.start_date || e.created_at })))
+    .sort((a, b) => String(b.start_date || b.last_pair || b.first_seen || '').localeCompare(String(a.start_date || a.last_pair || a.first_seen || ''))).slice(0, 300);
   const games = db.prepare('SELECT game, COUNT(*) n FROM tournaments GROUP BY game ORDER BY n DESC').all();
+  const nCmd = db.prepare('SELECT COUNT(*) c FROM cmd_events').get().c;
+  if (nCmd) games.push({ game: 'commander', n: nCmd });
   const total = games.reduce((a, g) => a + g.n, 0);
+  const gi = g => (g === 'commander' ? { color: '#7b5ea7', short: 'Commander' } : melee.gameInfo(g));
   const qs = (k, v) => { const p = new URLSearchParams({ juego: game, estado: status, [k]: v }); for (const [a, b] of [...p]) if (b === '') p.delete(a); const q = p.toString(); return q ? '?' + q : '/admin/torneos'; };
   const STATES = [[0, 'No publicado'], [1, 'Inscripción'], [2, 'En curso'], [4, 'Finalizado'], [3, 'Cancelado']];
+  const CLBL = { setup: 'Inscripción', running: 'En curso', finished: 'Finalizado' };
   send(res, adminPage(req, 'Torneos', html`
+    <div class="listbar"><p class="small muted">Melee, Magic (EventLink), Riftbound y los Commander de la tienda, juntos.</p><a class="btn" href="/admin/commander/nuevo">+ Nuevo Commander</a></div>
     <nav class="chips gchips" aria-label="Filtrar por juego"><a href="${qs('juego', '')}" class="${!game ? 'on' : ''}">Todos <small>${total}</small></a>
-      ${games.map(g => html`<a href="${qs('juego', g.game)}" class="${g.game === game ? 'on' : ''}" style="--g:${melee.gameInfo(g.game).color}"><i></i>${melee.gameInfo(g.game).short} <small>${g.n}</small></a>`)}</nav>
+      ${games.map(g => html`<a href="${qs('juego', g.game)}" class="${g.game === game ? 'on' : ''}" style="--g:${gi(g.game).color}"><i></i>${gi(g.game).short} <small>${g.n}</small></a>`)}</nav>
     <nav class="chips" aria-label="Filtrar por estado"><a href="${qs('estado', '')}" class="${status === '' ? 'on' : ''}">Todos los estados</a>
       ${STATES.map(([v, l]) => html`<a href="${qs('estado', String(v))}" class="${String(v) === status ? 'on' : ''}">${l}</a>`)}</nav>
     <div class="tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Torneo</th><th>Juego</th><th>Estado</th><th class="num">Jugadores</th></tr></thead>
-    <tbody>${ts.map(t => html`<tr class="${t.hidden ? 'dim' : ''}"><td class="nowrap">${fmtDay(t.start_date || t.last_pair)}</td>
+    <tbody>${ts.map(t => t.cmd ? html`<tr><td class="nowrap">${fmtDay(t.start_date)}</td><td><a href="/admin/commander/${t.cmd.id}">${t.cmd.name}</a>${t.cmd.format === '2hg' ? html` <small class="muted">Dos Cabezas</small>` : ''}</td>
+      <td><span class="badge" style="--g:#7b5ea7">Commander</span></td><td><span class="status ${t.cmd.status === 'running' ? 'live' : ''}">${CLBL[t.cmd.status] || t.cmd.status}</span></td><td class="num">${t.cmd.np}</td></tr>`
+    : html`<tr class="${t.hidden ? 'dim' : ''}"><td class="nowrap">${fmtDay(t.start_date || t.last_pair)}</td>
       <td><a href="/admin/torneos/${t.id}">${t.name}</a>${t.hidden ? html` <small class="muted">(oculto)</small>` : ''}</td>
       <td>${gameBadge(t.game)}</td><td>${statusBadge(t, data.isLive(t))}</td><td class="num">${data.counts(t.id).total || 0}</td></tr>`)}</tbody></table></div>
     ${!ts.length ? html`<p class="muted">Aún no hay torneos sincronizados.</p>` : ''}`));
@@ -614,8 +636,7 @@ const gBadge = g => html`<span class="badge" style="--g:${gameColor(g)}">${gameS
 // Pestañas comunes de Jugadores · Cuentas web · Vincular · Staff
 function peopleTabs(req, cur) {
   const nPend = A.pendingCount(), nDup = people.duplicates().length;
-  const t = [['/admin/jugadores', 'Fichas', 'fichas'], ['/admin/cuentas', 'Cuentas', 'cuentas', nPend], ['/admin/vincular', 'Duplicados', 'vincular', nDup],
-    ...(req.user.role === 'admin' ? [['/admin/usuarios', 'Staff', 'staff']] : [])];
+  const t = [['/admin/jugadores', 'Fichas', 'fichas'], ['/admin/cuentas', 'Cuentas', 'cuentas', nPend], ['/admin/vincular', 'Duplicados', 'vincular', nDup]];
   return html`<nav class="tabs ptabs" aria-label="Jugadores">${t.map(([h, l, k, n]) => html`<a href="${h}" class="${cur === k ? 'on' : ''}">${l}${n ? html` <span class="navbadge">${n}</span>` : ''}</a>`)}</nav>`;
 }
 // Ficha (clave canónica) → cuenta web que la tiene
@@ -1100,8 +1121,10 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
   const s = settings();
   const f = (k, label, extra = '') => html`<label>${label}<input name="${k}" value="${s[k]}" ${raw(extra)}></label>`;
   const cb = (k, label) => html`<label class="check-inline"><input type="checkbox" name="${k}" value="1" ${s[k] === '1' ? 'checked' : ''}> ${label}</label>`;
-  send(res, adminPage(req, 'Ajustes', html`<form method="post" class="grid2">
-    <h2 class="full">Tienda</h2>
+  const fm = (tab, checks, body) => html`<form method="post" action="/admin/ajustes" class="panel grid2" data-tab="${tab}"><input type="hidden" name="_checks" value="${checks.join(',')}"><input type="hidden" name="_back" value="/admin/ajustes#t=${tab.toLowerCase().split(' ')[0]}">
+    ${body}<div class="full"><button class="btn">Guardar</button></div></form>`;
+  send(res, adminPage(req, 'Ajustes', html`<div data-tabs>
+    ${fm('Tienda', ['show_real_names'], html`
     ${f('store_name', 'Nombre de la tienda')}${f('base_url', 'URL pública de esta web', 'placeholder="https://torneos.mitienda.es"')}
     ${f('address', 'Dirección (para los carteles)')}${f('calendar_url', 'Enlace al calendario de la tienda', 'placeholder="https://jupiterjuegos.com/tiendas/valencia/"')}${f('logo_url', 'URL del logo (opcional)')}
     <label>Color principal<input type="color" name="accent" value="${s.accent}"></label>
@@ -1109,36 +1132,25 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
     ${f('default_prize_pct', '% a premios por defecto', 'inputmode="numeric"')}
     ${f('inactive_days', 'Días para considerar inactivo a un jugador', 'inputmode="numeric"')}
     ${f('tv_page_seconds', 'Segundos por pantalla en la TV', 'inputmode="numeric"')}
-    ${cb('show_real_names', 'Mostrar nombre real en la web pública y la TV (si no, usuario de Melee)')}
-    <h2 class="full">Funciones opcionales</h2>
+    ${cb('show_real_names', 'Mostrar nombre real en la web pública y la TV (si no, usuario de Melee)')}`)}
+    ${fm('Funciones', ['feature_prizes', 'feature_cash', 'feature_profiles', 'feature_meta', 'feature_calendar', 'show_game_img'], html`
+    <p class="full small muted">Las de la comunidad están en <a href="/admin/comunidad#t=ajustes">Comunidad</a>; Magic y Riftbound, en <a href="/admin/conexiones">Conexiones</a>.</p>
     ${cb('feature_prizes', 'Premios: calculadora de premios y registro de premios entregados')}
     ${cb('feature_cash', 'Caja: recaudación y neto por torneo (y exportar CSV)')}
     ${cb('feature_profiles', 'Perfiles públicos de jugadores (historial al pulsar su nombre)')}
     ${cb('feature_meta', 'Meta público por cartas (/meta), con imágenes de Cyberpunk TCG')}
-    <h2 class="full">Comunidad</h2>
-    ${cb('feature_badges', 'Logros: XP, niveles e insignias en el perfil y en Mi cuenta')}
-    ${cb('feature_porra', 'Porra: los jugadores pronostican quién gana cada mesa (solo puntos)')}
-    ${cb('feature_bounties', 'Se busca: recompensas sobre jugadores (web y TV)')}
-    ${cb('feature_trades', 'Tengo / Busco: listas de cambio de cartas de todos los juegos')}
-    ${cb('feature_loans', 'Mazos de préstamo: los jugadores prestan y piden mazos')}
-    ${cb('feature_moments', 'Momentos: fotos de los jugadores en la TV (con revisión del staff antes de salir)')}
-    ${cb('feature_riftbound', 'Riftbound: trae los torneos de la tienda desde playriftbound.com (emparejamientos, resultados y clasificación)')}
-    ${cb('feature_eventlink', 'Magic (EventLink): trae los torneos de la tienda con la cuenta conectada en Admin › Magic')}
     ${cb('feature_calendar', 'Calendario de la web de la tienda: trae los eventos de «Enlace al calendario de la tienda» (entran como borrador)')}
-    ${cb('feature_lfg', 'Busco mesa: los jugadores quedan para partidas casuales en la tienda')}
-    ${cb('feature_casual_league', 'Liga casual: las partidas del contador casual cuentan si todos las confirman con su cuenta')}
-    ${cb('show_game_img', 'Imagen o logo del juego en las tarjetas de torneo (si está desactivado, solo se ve la imagen propia del torneo en Melee)')}
-    <h2 class="full">Avisos automáticos</h2>
+    ${cb('show_game_img', 'Imagen o logo del juego en las tarjetas de torneo (si está desactivado, solo se ve la imagen propia del torneo en Melee)')}`)}
+    ${fm('Avisos', ['notify_new', 'notify_rounds', 'notify_final'], html`
     <label class="full">Webhook de Discord<input name="discord_webhook" value="${s.discord_webhook}" placeholder="https://discord.com/api/webhooks/…"></label>
     ${f('telegram_token', 'Token del bot de Telegram')}${f('telegram_chat', 'Chat ID de Telegram (grupo o canal)')}
     <p class="full small muted">Con el token del bot, los jugadores también pueden apuntarse a avisos personales («Avísame de mi mesa por Telegram» en la página del torneo): reciben su mesa y rival en cada ronda por privado.
       ${(() => { const st = require('../tgbot').stats(); return st.bot ? html`Bot: <b>@${st.bot}</b> · ${st.subs} jugador(es) apuntados.` : ''; })()}</p>
     ${cb('notify_new', 'Avisar de torneos nuevos con inscripción abierta')}
     ${cb('notify_rounds', 'Publicar emparejamientos de cada ronda')}
-    ${cb('notify_final', 'Publicar resultados al terminar')}
-    <div class="full"><button class="btn">Guardar ajustes</button></div></form>
-    <form method="post" action="/admin/ajustes/probar"><button class="btn ghost">Enviar mensaje de prueba</button></form>
-    ${(() => { const ps = pricedb.status(); return html`<section class="panel"><h2>Precios de cartas (valor de mazos)</h2>
+    ${cb('notify_final', 'Publicar resultados al terminar')}`)}
+    <form method="post" action="/admin/ajustes/probar" data-tab="Avisos"><button class="btn ghost">Enviar mensaje de prueba</button></form>
+    ${(() => { const ps = pricedb.status(); return html`<section class="panel" data-tab="Precios e idiomas"><h2>Precios de cartas (valor de mazos)</h2>
       <p>${ps.count ? html`<b>${ps.count.toLocaleString('es-ES')}</b> cartas con precio · actualizado ${ps.updatedAt ? new Date(ps.updatedAt).toLocaleString('es-ES', { timeZone: config.tz }) : '—'}`
     : html`<span class="warn">Aún no hay base local de precios</span> (mientras tanto se consulta Scryfall carta a carta)`}
         ${ps.running ? html` · <b>descargando…</b>` : ''}${ps.lastError ? html`<br><span class="warn">Último error: ${ps.lastError}</span>` : ''}</p>
@@ -1153,7 +1165,7 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
           ${ns.running ? html` · <b>descargando…</b>` : ''}${ns.lastError ? html`<br><span class="warn">Último error: ${ns.lastError}</span>` : ''}</p>
         <p class="small muted">Una vez a la semana se lee el fichero de Scryfall con todas las impresiones en todos los idiomas (unos 2 GB, sin guardarlo) para reconocer listas escritas en castellano, francés, japonés…</p>
         <form method="post" action="/admin/nombres/actualizar"><button class="btn ghost small" ${ns.running ? 'disabled' : ''}>Actualizar ahora</button></form>`; })()}</section>`; })()}
-    <section class="panel"><h2>Imagen por juego</h2>
+    <section class="panel" data-tab="Imagen por juego"><h2>Imagen por juego</h2>
       <p class="small muted">Se usa cuando el torneo no tiene imagen propia en Melee. Sube aquí los logos oficiales de cada juego (PNG con fondo transparente queda mejor).
         Si no subes nada, se usa la ilustración incluida.</p>
       <div class="gimgs">${GAME_SLOTS.map(([k, l]) => html`<form method="post" action="/admin/ajustes/imagen/${k}" enctype="multipart/form-data" class="gimg">
@@ -1164,18 +1176,19 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
         <select name="fit"><option value="logo" ${s['game_img_fit_' + k] !== 'cover' ? 'selected' : ''}>Logo centrado sobre fondo oscuro</option>
           <option value="cover" ${s['game_img_fit_' + k] === 'cover' ? 'selected' : ''}>Imagen a sangre (portada)</option></select>
         <div class="inline"><button class="btn small">Guardar</button>${s['game_img_' + k] ? html`<button class="link danger" name="quitar" value="1">Volver a la ilustración</button>` : ''}</div>
-      </form>`)}</div></section>
-    <section class="panel"><h2>Melee</h2><p>Credenciales: ${melee.configured() ? html`<span class="ok">configuradas en el servidor</span>` : html`<span class="warn">faltan en el .env</span>`}.
-      Por seguridad no se guardan ni se muestran aquí.</p></section>`));
+      </form>`)}</div></section></div>`));
 });
 r.post('/ajustes', auth.requireAdmin, (req, res) => {
   const checks = ['show_real_names', 'notify_new', 'notify_rounds', 'notify_final', 'feature_prizes', 'feature_cash', 'feature_profiles', 'feature_meta', 'show_game_img',
     'feature_badges', 'feature_porra', 'feature_bounties', 'feature_trades', 'feature_loans', 'feature_moments', 'feature_lfg', 'feature_casual_league', 'feature_calendar', 'feature_riftbound', 'feature_eventlink'];
+  // Cada pestaña (o el interruptor de otra página) manda la lista de casillas que lleva: solo se tocan esas
+  const mine = '_checks' in req.body ? String(req.body._checks).split(',').filter(k => checks.includes(k)) : checks;
   for (const k of Object.keys(DEFAULT_SETTINGS)) {
-    if (checks.includes(k)) setSetting(k, req.body[k] ? '1' : '0');
-    else if (k in req.body) setSetting(k, String(req.body[k]).trim());
+    if (mine.includes(k)) setSetting(k, req.body[k] ? '1' : '0');
+    else if (!checks.includes(k) && k in req.body) setSetting(k, String(req.body[k]).trim());
   }
-  back(res, '/admin/ajustes', 'Ajustes guardados');
+  const to = String(req.body._back || '');
+  back(res, /^\/admin\/[\w\/#=.-]*$/.test(to) ? to : '/admin/ajustes', 'Guardado');
 });
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -1245,7 +1258,7 @@ r.post('/ajustes/probar', auth.requireAdmin, async (req, res) => {
 
 r.get('/usuarios', auth.requireAdmin, (req, res) => {
   const users = db.prepare('SELECT id, username, role, created_at FROM users ORDER BY username').all();
-  send(res, adminPage(req, 'Jugadores', html`${peopleTabs(req, 'staff')}
+  send(res, adminPage(req, 'Usuarios del admin', html`
     <p class="muted">Quién puede entrar a este panel. No son jugadores: los jugadores tienen su ficha y, si quieren, su cuenta web.</p>
     <div class="tablewrap"><table class="tbl"><thead><tr><th>Usuario</th><th>Rol</th><th>Creado</th><th></th></tr></thead><tbody>
     ${users.map(u => html`<tr><td>${u.username}</td><td>${u.role === 'admin' ? 'Administrador' : 'Staff'}</td><td>${u.created_at}</td><td class="nowrap">

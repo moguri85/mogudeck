@@ -1,7 +1,7 @@
 'use strict';
 // Comunidad (staff): recompensas, moderación de momentos y resumen de porra, cambios y préstamos
 const express = require('express');
-const { db, feature } = require('../db');
+const { db, feature, settings } = require('../db');
 const melee = require('../melee');
 const people = require('../people');
 const K = require('../community');
@@ -29,9 +29,10 @@ r.get('/comunidad', (req, res) => {
       <div><b>${preds.n}</b><span>pronósticos de ${preds.a} jugadores</span></div>
       <div><b>${tc.have + tc.want}</b><span>cartas en Tengo / Busco</span></div>
       <div><b>${(loans.accepted || 0) + (loans.returned || 0)}</b><span>préstamos aceptados</span></div></div>
-    <p class="small muted">Activa o desactiva cada parte en <a href="/admin/ajustes">Ajustes</a>. La parte pública está en <a href="/comunidad" target="_blank">/comunidad</a>.</p>
+    <div data-tabs>
+    <p class="small muted">Activa o desactiva cada parte en la pestaña «Ajustes». La parte pública está en <a href="/comunidad" target="_blank">/comunidad</a>.</p>
 
-    ${feature('moments') ? html`<section class="panel ${pend.length ? 'live' : ''}" id="momentos"><h2>Momentos por revisar (${pend.length})</h2>
+    ${feature('moments') ? html`<section class="panel ${pend.length ? 'live' : ''}" id="momentos" data-tab="Fotos"><span hidden data-tab-badge="${pend.length || ''}"></span><h2>Momentos por revisar (${pend.length})</h2>
       ${pend.length ? html`<div class="modq">${pend.map(m => html`<figure class="modi"><a href="/momentos/f/${m.id}" target="_blank"><img src="/momentos/f/${m.id}" alt="" loading="lazy"></a>
         <figcaption><b>${m.who}</b>${m.caption ? html`<span>«${m.caption}»</span>` : ''}${m.event_label ? html`<small class="muted">${m.event_label}</small>` : ''}<small class="muted">${fmtDay(m.created_at)}</small>
         <div class="inline"><form method="post" action="/admin/comunidad/momento/${m.id}/approved"><button class="btn small">Publicar en la TV</button></form>
@@ -42,7 +43,7 @@ r.get('/comunidad', (req, res) => {
         <div class="inline"><form method="post" action="/admin/comunidad/momento/${m.id}/rejected"><button class="btn small ghost">Quitar de la TV</button></form></div></figcaption></figure>`)}</div></details>` : ''}
     </section>` : ''}
 
-    ${feature('bounties') ? html`<section class="panel" id="recompensas"><h2>Recompensas («Se busca»)</h2>
+    ${feature('bounties') ? html`<section class="panel" id="recompensas" data-tab="Recompensas e insignias"><h2>Recompensas («Se busca»)</h2>
       <p class="small muted">Elige a un jugador y qué gana quien le derrote. Se cobra sola en cuanto se cumple en un torneo de la tienda: ganarle una partida o mesa, eliminarle en el contador de vidas o ganarle varias veces. Puede ser solo para un cazador concreto y caducar. Los jugadores también pueden proponer cazas: salen aquí para aprobarlas. Sale en la web, en la TV y en su perfil.</p>
       ${sug.length ? html`<p><b>Sugerencias:</b> ${sug.map(s => html`<form method="post" action="/admin/comunidad/recompensa" class="inline sugb"><input type="hidden" name="person_key" value="${s.key}"><input type="hidden" name="reward" value="Un sobre">
         <button class="btn small ghost" title="${s.why}">${s.name} <small>(${s.why})</small></button></form>`)}</p>` : ''}
@@ -67,13 +68,13 @@ r.get('/comunidad', (req, res) => {
     </section>` : ''}
 
     ${feature('casual_league') ? (() => { const gs = CA.allGames(60); const ST = { pending: 'Falta confirmar', ok: 'Cuenta', expired: 'Caducada' };
-      return html`<section class="panel" id="liga-casual"><h2>Liga casual</h2>
+      return html`<section class="panel" id="liga-casual" data-tab="Liga casual y Busco mesa"><h2>Liga casual</h2>
       <p class="small muted">Partidas registradas desde el contador casual. Solo cuentan las confirmadas por todos. Si alguna es trampa, bórrala.</p>
       ${gs.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Jugadores</th><th>Estado</th><th></th></tr></thead><tbody>${gs.map(g => html`<tr>
         <td class="nowrap">${fmtDay(g.created_at)}</td><td>${g.players.map(p => `${p.place}º ${p.name}`).join(' · ')}</td><td><span class="pill ${g.status === 'ok' ? 'new' : ''}">${ST[g.status]}</span> <small class="muted">${g.claimed}/${g.players.length}</small></td>
         <td><form method="post" action="/admin/comunidad/casual/${g.id}/borrar" class="inline" onsubmit="return confirm('¿Borrar esta partida de la liga?')"><button class="link danger">Borrar</button></form></td></tr>`)}</tbody></table></div>` : html`<p class="muted">Aún no hay partidas.</p>`}</section>`; })() : ''}
 
-    ${feature('lfg') ? (() => { const ls = CA.lfgList(); return html`<section class="panel"><h2>Busco mesa</h2>${ls.length ? html`<ul>${ls.map(l => html`<li>${l.day}${l.time ? ' ' + l.time : ''} · ${l.joined.length}/${l.slots} · ${l.note || ''}
+    ${feature('lfg') ? (() => { const ls = CA.lfgList(); return html`<section class="panel" data-tab="Liga casual y Busco mesa"><h2>Busco mesa</h2>${ls.length ? html`<ul>${ls.map(l => html`<li>${l.day}${l.time ? ' ' + l.time : ''} · ${l.joined.length}/${l.slots} · ${l.note || ''}
       <form method="post" action="/admin/comunidad/lfg/${l.id}/cancelar" class="inline" onsubmit="return confirm('¿Cancelar la quedada?')"><button class="link danger">Cancelar</button></form></li>`)}</ul>` : html`<p class="muted">No hay quedadas abiertas.</p>`}</section>`; })() : ''}
 
     ${feature('badges') ? (() => { const SP = require('../specials'); const CM = require('./comunidad'); const sps = SP.list();
@@ -83,7 +84,7 @@ r.get('/comunidad', (req, res) => {
         <label>Color<input type="color" name="color" value="${b.color || '#f47700'}"></label><label>XP extra<input type="number" name="xp" min="0" max="500" value="${b.xp || 0}"></label>
         <label class="check-inline full"><input type="checkbox" name="hidden" value="1" ${b.id ? (b.hidden ? 'checked' : '') : 'checked'}> Oculta: no sale en la lista de insignias, solo en el perfil de quien la tiene</label>
         <label class="check-inline full"><input type="checkbox" name="featured" value="1" ${b.id ? (b.featured ? 'checked' : '') : 'checked'}> Destacada: sale junto al nombre en el perfil, en Mi cuenta y en el ranking</label></div>`;
-      return html`<section class="panel" id="especiales"><h2>Insignias especiales</h2>
+      return html`<section class="panel" id="especiales" data-tab="Recompensas e insignias"><h2>Insignias especiales</h2>
       <p class="small muted">Las das tú a mano: Beta tester, Staff, Juez… Suman la XP extra que les pongas.</p>
       ${sps.map(b => html`<details class="spadm"><summary>${CM.spMedal(b, 32)} <b>${b.name}</b> <small class="muted">${b.holders} ${b.holders === 1 ? 'jugador' : 'jugadores'}${b.hidden ? ' · oculta' : ''}${b.featured ? ' · destacada' : ''}${b.xp ? ` · +${b.xp} XP` : ''}</small></summary>
         <form method="post" action="/admin/comunidad/especial/${b.id}/dar" class="grid2"><label>Dar a<span class="ppick"><input class="person-pick" data-field="person_key" name="label" placeholder="Nombre o usuario de Melee" autocomplete="off" required><input type="hidden" name="person_key"></span></label>
@@ -94,7 +95,17 @@ r.get('/comunidad', (req, res) => {
           <form method="post" action="/admin/comunidad/especial/${b.id}/borrar" onsubmit="return confirm('¿Borrar la insignia ${b.name}? Se quita a todos los que la tienen.')"><button class="link danger">Borrar insignia</button></form></details></details>`)}
       <details><summary><b>Crear insignia</b></summary><form method="post" action="/admin/comunidad/especial">${form()}<button class="btn">Crear</button></form></details></section>`; })() : ''}
 
-    ${feature('badges') ? html`<section class="panel"><h2>Ranking de experiencia</h2><ol class="xpadmin">${badges.leaderboard(10).map(x => html`<li><a href="/admin/jugadores/${encodeURIComponent(x.key)}">${x.name}</a> · nivel ${x.level} (${x.title}) · ${x.xp} XP · ${x.earned} insignias</li>`)}</ol></section>` : ''}`));
+    ${feature('badges') ? html`<section class="panel" data-tab="Ranking"><h2>Ranking de experiencia</h2><ol class="xpadmin">${badges.leaderboard(10).map(x => html`<li><a href="/admin/jugadores/${encodeURIComponent(x.key)}">${x.name}</a> · nivel ${x.level} (${x.title}) · ${x.xp} XP · ${x.earned} insignias</li>`)}</ol></section>` : ''}
+    ${req.user.role === 'admin' ? (() => { const st = settings(); const keys = [['feature_badges', 'Logros: XP, niveles e insignias en el perfil y en Mi cuenta'],
+      ['feature_porra', 'Porra: los jugadores pronostican quién gana cada mesa (solo puntos)'], ['feature_bounties', 'Se busca: recompensas sobre jugadores (web y TV)'],
+      ['feature_trades', 'Tengo / Busco: listas de cambio de cartas de todos los juegos'], ['feature_loans', 'Mazos de préstamo: los jugadores prestan y piden mazos'],
+      ['feature_moments', 'Momentos: fotos de los jugadores en la TV (con revisión del staff antes de salir)'], ['feature_lfg', 'Busco mesa: los jugadores quedan para partidas casuales en la tienda'],
+      ['feature_casual_league', 'Liga casual: las partidas del contador casual cuentan si todos las confirman con su cuenta']];
+      return html`<form method="post" action="/admin/ajustes" class="panel" data-tab="Ajustes"><h2>Qué partes de la comunidad están activas</h2>
+        <input type="hidden" name="_checks" value="${keys.map(k => k[0]).join(',')}"><input type="hidden" name="_back" value="/admin/comunidad#t=ajustes">
+        <div class="stack">${keys.map(([k, l]) => html`<label class="check-inline"><input type="checkbox" name="${k}" value="1" ${st[k] === '1' ? 'checked' : ''}> ${l}</label>`)}</div>
+        <button class="btn">Guardar</button></form>`; })() : ''}
+    </div>`));
 });
 // Insignias especiales
 const SPX = () => require('../specials');

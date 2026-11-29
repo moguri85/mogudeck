@@ -635,11 +635,13 @@ function signupBox(req, ev) {
         <p>${places}${ev.price_cents != null ? html` · ${money(ev.price_cents)} (se paga en la tienda)` : ''}</p>
         ${active && !me.waitlist && ev.price_cents != null ? html`<p>${me.paid ? html`<span class="stchip st-paid">Pagado</span>` : html`<span class="stchip st-unpaid">Pago pendiente</span> Paga en la tienda antes de la ronda 1.`}</p>` : ''}
         ${active && !me.waitlist ? deckLine(ev, me, acc) : ''}
+        ${active && C.is2hg(ev) ? (() => { const m = C.mateId(me.id); const mp = m && C.players(ev.id).find(x => x.id === m);
+          return html`<p class="sb-mate">${mp ? html`Tu pareja: <b>${C.pubName(mp)}</b>` : me.mate_wish ? html`Has dicho que vienes con <b>${me.mate_wish}</b>: os juntamos cuando se apunte (o lo hace la tienda).` : 'Vienes sin pareja: la organización intentará conseguirte una.'}</p>`; })() : ''}
         ${active && me.waitlist ? html`<p>Vas el ${C.waitlisted(ev.id).findIndex(w => w.id === me.id) + 1}º. Si alguien se borra, entras solo${require('../tgbot').enabled() ? ' y te avisamos por Telegram si lo tienes activado' : ''}.</p>` : ''}
       </div>
       <div class="sb-act">${!acc ? html`<a class="jbtn big" href="/entrar?next=${encodeURIComponent(`/commander/${ev.id}#apuntarse`)}">${full ? 'Entra para la lista de espera' : 'Entra para apuntarte'}</a><small><a href="/registro?next=${encodeURIComponent(`/commander/${ev.id}#apuntarse`)}">Crear cuenta</a> · es gratis</small>`
         : active ? (me.paid ? html`<small class="muted">Para borrarte, habla con la tienda (ya has pagado).</small>` : html`<form method="post" action="/commander/${ev.id}/borrarme" onsubmit="return confirm('¿Borrarte del torneo?')"><button class="jbtn-outline">Borrarme</button></form>`)
-        : html`<form method="post" action="/commander/${ev.id}/apuntarme"><button class="jbtn big">${full ? 'Apuntarme a la lista de espera' : 'Apuntarme'}</button></form><small class="muted">Como ${acc.name}</small>`}</div>
+        : html`<form method="post" action="/commander/${ev.id}/apuntarme" class="sb-form">${C.is2hg(ev) ? html`<label class="sb-matein">¿Con quién vienes? <small>(nombre o nick de tu pareja; déjalo vacío si vienes solo y te buscamos una)</small><input name="mate" maxlength="80" autocomplete="off" placeholder="Opcional"></label>` : ''}<button class="jbtn big">${full ? 'Apuntarme a la lista de espera' : 'Apuntarme'}</button></form><small class="muted">Como ${acc.name}</small>`}</div>
     </div></section>`;
 }
 
@@ -678,7 +680,7 @@ r.get('/commander/:id', (req, res) => {
     <div class="thead ${ev.status === 'running' ? 'is-live' : ''} ${media(null, 'commander') ? '' : 'nomedia'}" style="--g:#7b5ea7">
       ${(() => { const m = media(null, 'commander'); return m ? html`<div class="thead-media ${m.cls}" style="${m.style}">${m.cls === 'art' ? html`<span>Commander</span>` : ''}</div>` : ''; })()}
       <div class="thead-info">
-        <div class="tcard-badges static"><span class="jbadge">Commander</span>${ev.status === 'running' ? html`<span class="jbadge live">● En juego</span>` : ev.status === 'finished' ? html`<span class="jbadge">Terminado</span>` : ''}</div>
+        <div class="tcard-badges static"><span class="jbadge">Commander</span>${C.is2hg(ev) ? html`<span class="jbadge">Dos Cabezas</span>` : ''}${ev.status === 'running' ? html`<span class="jbadge live">● En juego</span>` : ev.status === 'finished' ? html`<span class="jbadge">Terminado</span>` : ''}</div>
         <h1>${ev.name}</h1>
         <p class="tdate">${fmtDate(ev.start_date, { weekday: 'long', month: 'long' })}</p>
         <p class="tmeta">${snap.players} jugadores · mesas de 4 y 3 · en cada mesa empieza quien aparece 1º</p>
@@ -906,7 +908,7 @@ r.post('/commander/:id/mazo', (req, res) => {
   if (!p) return res.status(400).json({ error: 'Jugador no encontrado' });
   let tok;
   try { tok = claimFor(req, res, ev.id, p.id); } catch (e) { return res.status(403).json({ error: e.message }); }
-  C.setDeck(ev.id, p.id, req.body.deck);
+  try { C.setDeck(ev.id, p.id, req.body.deck); } catch (e) { return res.status(400).json({ error: e.message, tok }); }
   C.activity(ev.id, p.id, 'comandante', req.body.deck, req);
   res.json({ ok: true, tok });
 });
@@ -958,6 +960,8 @@ r.post('/commander/:id/valor', (req, res) => {
   if (!p || !j || j.status !== 'done') return res.status(400).json({ error: 'Calcula el valor antes de guardarlo' });
   let tok;
   try { tok = claimFor(req, res, ev.id, p.id); } catch (e) { return res.status(403).json({ error: e.message }); }
+  const clash = C.deckClashMsg(ev.id, p.id, j.result.commander);
+  if (clash) return res.status(400).json({ error: clash, tok });
   const counted = C.setDeckValue(ev.id, p.id, j.result, j.text);
   C.activity(ev.id, p.id, 'mazo', `${j.result.commander || ''} · ${counted.toFixed(2)} €`, req);
   const br = j.result.bracket ? j.result.bracket.n : null;

@@ -105,29 +105,43 @@ const NAV = [
     ['/admin/torneos', 'Torneos', 'staff'],
     ['/admin/commander', 'Commander', 'staff'],
     ['/admin/calendario', 'Calendario', 'staff', 'calendar'],
-    ['/admin/magic', 'Magic (EventLink)', 'staff', 'eventlink'],
-    ['/admin/riftbound', 'Riftbound', 'staff', 'riftbound'],
+    ['/admin/plantillas', 'Plantillas', 'staff'],
   ] },
   { g: 'Día de torneo', items: [
     ['/admin/qr', 'QR y mesas', 'staff'],
     ['/admin/premios', 'Premios y rondas', 'staff', 'prizes'],
     ['/admin/sorteo', 'Sorteos', 'staff'],
-    ['/admin/plantillas', 'Plantillas', 'staff'],
-    ['/admin/caja', 'Caja', 'staff', 'cash'],
   ] },
   { g: 'Jugadores', items: [
-    ['/admin/jugadores', 'Jugadores y cuentas', 'staff', null, ['/admin/cuentas', '/admin/vincular', '/admin/usuarios']],
+    ['/admin/jugadores', 'Jugadores y cuentas', 'staff', null, ['/admin/cuentas', '/admin/vincular']],
     ['/admin/liga', 'Ligas', 'staff'],
-    ['/admin/meta', 'Meta', 'staff'],
     ['/admin/comunidad', 'Comunidad', 'staff'],
+    ['/admin/meta', 'Meta', 'staff'],
+  ] },
+  { g: 'Informes', items: [
+    ['/admin/caja', 'Caja', 'staff', 'cash'],
+    ['/admin/auditoria', 'Auditoría', 'staff'],
   ] },
   { g: 'Sistema', items: [
-    ['/admin/auditoria', 'Auditoría', 'staff'],
-    ['/admin/guia', 'Guía Melee', 'staff'],
     ['/admin/ajustes', 'Ajustes', 'admin'],
+    ['/admin/conexiones', 'Conexiones', 'staff', null, ['/admin/magic', '/admin/riftbound', '/admin/log']],
+    ['/admin/usuarios', 'Usuarios del admin', 'admin'],
     ['/admin/copias', 'Copias de seguridad', 'admin'],
+    ['/admin/guia', 'Ayuda Melee', 'staff'],
   ] },
 ];
+// Pestañas de Sistema › Conexiones (Melee, Magic, Riftbound y el registro de sincronización)
+function connTabs(cur) {
+  const t = [['/admin/conexiones', 'Melee', 'melee'], ['/admin/magic', 'Magic (EventLink)', 'magic'], ['/admin/riftbound', 'Riftbound', 'riftbound'], ['/admin/log', 'Registro', 'log']];
+  return html`<nav class="tabs ptabs" aria-label="Conexiones">${t.map(([h, l, k]) => html`<a href="${h}" class="${cur === k ? 'on' : ''}">${l}</a>`)}</nav>`;
+}
+// Interruptor de una función opcional (lo guarda Ajustes y vuelve a la página donde está)
+function featureToggle(req, key, label, backTo) {
+  if (!req.user || req.user.role !== 'admin') return '';
+  const on = settings()[key] === '1';
+  return html`<form method="post" action="/admin/ajustes" class="ftoggle"><input type="hidden" name="_checks" value="${key}"><input type="hidden" name="_back" value="${backTo}">
+    <label class="check-inline"><input type="checkbox" name="${key}" value="1" ${on ? 'checked' : ''} onchange="this.form.submit()"> ${label}</label><noscript><button class="btn small">Guardar</button></noscript></form>`;
+}
 // Contadores que salen al lado de cada opción (y sumados en su grupo si está cerrado)
 const NAV_BADGES = {
   '/admin': () => [require('../syncwarn').count(), 'Avisos de sincronización'],
@@ -204,7 +218,7 @@ function publicPage(title, body, { extraHead = '', bodyClass = 'public' } = {}) 
 
 module.exports = {
   html, raw, esc, json, Safe, gameArt, cssUrl, ART, richText, artStyle, fmtDate, fmtDay, money, toCents, gameBadge, statusBadge, absUrl,
-  adminPage, publicPage, head, TROPHY,
+  adminPage, publicPage, head, TROPHY, connTabs, featureToggle,
 };
 
 // Botón «Traer el texto de la web de la tienda» bajo el textarea de información (si el torneo está unido a un evento del calendario)

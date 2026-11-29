@@ -1990,3 +1990,36 @@ body.rfbody { --rf-f: 'RF Barlow', 'Barlow Condensed', 'Roboto Flex', system-ui,
 .aform .rf-n input { width: 70px; flex: none; }
 .rf-rule .check-inline { margin: 0; }
 .aform.rf-add { grid-template-columns: 1fr 110px auto; align-items: end; } @media (max-width: 700px) { .aform.rf-add { grid-template-columns: 1fr 90px; } }
+/* Contador en Dos Cabezas: franja de color por pareja y «con X» bajo el nombre */
+.lf-p.team::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--tm); z-index: 3; pointer-events: none; }
+.lf-p.team.rot::after { top: auto; bottom: 0; }
+.lf-p.team.t0 { --tm: #3369e8; } .lf-p.team.t1 { --tm: #d50f25; }
+.lf-mate { font-size: .72em; opacity: .8; font-weight: 500; white-space: nowrap; }
+/* Commander: modalidad (todos contra todos / Dos Cabezas) */
+.fmtpick { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 0; }
+.fmtpick legend { font: 700 13px var(--narrow); text-transform: uppercase; letter-spacing: .06em; padding: 0 6px; }
+.fmtopt { display: flex !important; flex-direction: row !important; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-weight: 400 !important; }
+.fmtopt:has(input:checked) { border-color: var(--naranja); background: var(--naranja-tint, #fff4e8); }
+.fmtopt input { margin-top: 3px; } .fmtopt b { display: block; } .fmtopt small { color: var(--muted); }
+.cmdform[data-fmt="2hg"] .ffa-only, .cmdform[data-fmt="ffa"] .hg-only { display: none !important; }
+.hg-only fieldset, fieldset.hg-only { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; }
+/* Mesas de Dos Cabezas */
+.pod2 .pod-form { display: grid; gap: 6px; }
+.team2 { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; color: inherit; }
+.team2:hover:not(:disabled) { border-color: var(--naranja); }
+.team2 > span:nth-child(2) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.team2 b { font-weight: 600; } .team2 .deck { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.team2.win { border-color: #1f9d55; background: #eaf7ef; }
+.vs2 { text-align: center; font-size: 12px; color: var(--muted); }
+.pod.bye .team2 { cursor: default; }
+.teamspanel .teamlist { display: grid; gap: 6px; }
+.teamrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.teamrow > div { display: flex; flex-direction: column; } .teamrow.clash { border-color: #d97706; background: #fff8eb; }
+.looselist { margin: 4px 0 10px; padding-left: 18px; }
+.teamform select { max-width: 260px; }
+.teamspanel.warnp { border-color: #d9770688; } .teamspanel.okp { border-color: #1f9d5566; }
+.sb-form { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.sb-matein { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; } .sb-matein small { font-weight: 400; color: var(--muted); }
+.sb-matein input { min-height: 44px; border: 1px solid #ccc; border-radius: 8px; padding: 8px 10px; font: inherit; }
+.sb-mate { margin: 6px 0; }
+.podc-p.team i { font-style: normal; }

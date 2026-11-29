@@ -3,7 +3,7 @@
 const express = require('express');
 const { db, feature, setting, setSetting } = require('../db');
 const EL = require('../eventlink');
-const { html, adminPage } = require('../views/html');
+const { html, adminPage, connTabs, featureToggle } = require('../views/html');
 const config = require('../config');
 
 const r = express.Router();
@@ -14,8 +14,10 @@ r.get('/magic', (req, res) => {
   const st = EL.state();
   const ts = db.prepare(`SELECT t.*, (SELECT COUNT(*) FROM players p WHERE p.tournament_id = t.id) players FROM tournaments t
     WHERE t.source = 'eventlink' ORDER BY COALESCE(t.start_date, t.first_seen) DESC LIMIT 60`).all();
-  res.send(String(adminPage(req, 'Magic (EventLink)', html`
-    ${!feature('eventlink') ? html`<p class="aflash err">Está desactivado en Ajustes.</p>` : ''}
+  res.send(String(adminPage(req, 'Conexiones', html`${connTabs('magic')}
+    <h2>Magic (EventLink)</h2>
+    ${featureToggle(req, 'feature_eventlink', 'Traer los torneos de Magic de EventLink (los que ven los jugadores en Companion)', '/admin/magic')}
+    ${!feature('eventlink') ? html`<p class="aflash err">Está desactivado${req.user.role === 'admin' ? ': actívalo con la casilla de arriba' : ' (lo activa un administrador)'}.</p>` : ''}
     <section class="panel">
       <p>Los torneos de Magic que se llevan en EventLink (los que ven los jugadores en Companion) se leen con la cuenta de la tienda: los que están en juego cada minuto
         y el resto cada 5 minutos. Salen en directo (web, TV y QR de mesas), en resultados y cuentan para el ranking, los perfiles y las insignias.</p>

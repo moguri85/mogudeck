@@ -2,6 +2,35 @@
 document.addEventListener('click', e => {
   if (e.target.closest('.sidenav a')) document.body.classList.remove('navopen');
 });
+// Pestañas dentro de una página: [data-tabs] con bloques [data-tab="Nombre"] (varios bloques pueden ir en la misma pestaña).
+// La pestaña va en la dirección (#t=nombre) para que al guardar se vuelva a ella; un #ancla de dentro abre su pestaña.
+(function () {
+  const slug = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/)[0];
+  document.querySelectorAll('[data-tabs]').forEach(box => {
+    const blocks = [...box.querySelectorAll('[data-tab]')].filter(b => b.closest('[data-tabs]') === box);
+    const names = [...new Set(blocks.map(b => b.dataset.tab))];
+    if (names.length < 2) return;
+    const nav = document.createElement('nav'); nav.className = 'tabs ptabs'; nav.setAttribute('role', 'tablist');
+    const badge = n => { const b = box.querySelector(`[data-tab="${n}"] [data-tab-badge]`); return b && b.dataset.tabBadge ? ` <span class="navbadge">${b.dataset.tabBadge}</span>` : ''; };
+    nav.innerHTML = names.map(n => `<a href="#t=${slug(n)}" role="tab" data-t="${slug(n)}">${n}${badge(n)}</a>`).join('');
+    box.prepend(nav);
+    const show = t => {
+      if (!names.some(n => slug(n) === t)) t = slug(names[0]);
+      blocks.forEach(b => { b.hidden = slug(b.dataset.tab) !== t; });
+      nav.querySelectorAll('a').forEach(a => { const on = a.dataset.t === t; a.classList.toggle('on', on); a.setAttribute('aria-selected', String(on)); });
+    };
+    const fromHash = () => {
+      const h = decodeURIComponent(location.hash.slice(1));
+      if (h.startsWith('t=')) return h.slice(2);
+      const el = h && document.getElementById(h);
+      const b = el && el.closest('[data-tab]');
+      return b ? slug(b.dataset.tab) : '';
+    };
+    nav.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); history.replaceState(null, '', '#t=' + a.dataset.t); show(a.dataset.t); });
+    window.addEventListener('hashchange', () => show(fromHash()));
+    show(fromHash());
+  });
+})();
 // Grupos del menú: recuerda cuáles has abierto o cerrado (el de la página actual siempre abierto)
 (function () {
   let st = {}; try { st = JSON.parse(localStorage.getItem('navgrp') || '{}'); } catch (e) { /* sin almacenamiento */ }

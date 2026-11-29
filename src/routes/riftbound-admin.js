@@ -3,7 +3,7 @@
 const express = require('express');
 const { db, feature, setting, setSetting } = require('../db');
 const RB = require('../riftbound');
-const { html, adminPage } = require('../views/html');
+const { html, adminPage, connTabs, featureToggle } = require('../views/html');
 const config = require('../config');
 
 const r = express.Router();
@@ -15,8 +15,10 @@ r.get('/riftbound', (req, res) => {
   let org = null; try { org = JSON.parse(setting('rb_org_cache') || 'null'); } catch (e) { org = null; }
   const ts = db.prepare(`SELECT t.*, (SELECT COUNT(*) FROM players p WHERE p.tournament_id = t.id) players FROM tournaments t
     WHERE t.source = 'riftbound' ORDER BY COALESCE(t.start_date, t.first_seen) DESC LIMIT 60`).all();
-  res.send(String(adminPage(req, 'Riftbound', html`
-    ${!feature('riftbound') ? html`<p class="aflash err">Está desactivado en Ajustes.</p>` : ''}
+  res.send(String(adminPage(req, 'Conexiones', html`${connTabs('riftbound')}
+    <h2>Riftbound</h2>
+    ${featureToggle(req, 'feature_riftbound', 'Traer los torneos de Riftbound de playriftbound.com (emparejamientos, resultados y clasificación)', '/admin/riftbound')}
+    ${!feature('riftbound') ? html`<p class="aflash err">Está desactivado${req.user.role === 'admin' ? ': actívalo con la casilla de arriba' : ' (lo activa un administrador)'}.</p>` : ''}
     <section class="panel">
       <p>Los torneos de Riftbound de la tienda se leen de <a href="https://playriftbound.com" target="_blank" rel="noopener">playriftbound.com</a>: los próximos cada 15 minutos y los que están en juego cada 45 segundos.
         Salen en la agenda, en directo (web, TV y QR de mesas), en resultados y cuentan para el ranking, los perfiles y las insignias, igual que los de Melee.

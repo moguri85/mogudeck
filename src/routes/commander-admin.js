@@ -77,7 +77,13 @@ function eventForm(ev, action) {
   const sel = (v, opts) => opts.map(([k, l]) => html`<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`);
   const dt = ev.start_date ? new Date(ev.start_date) : null;
   const local = dt ? new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
-  return html`<form method="post" action="${action}" class="grid2">
+  const fmt = ev.format === '2hg' ? '2hg' : 'ffa';
+  return html`<form method="post" action="${action}" class="grid2 cmdform" data-fmt="${fmt}">
+    <fieldset class="full fmtpick"><legend>Modalidad</legend>
+      <label class="fmtopt"><input type="radio" name="format" value="ffa" ${fmt === 'ffa' ? 'checked' : ''}><span><b>Todos contra todos</b><small>Mesas de 4 y 3, cada uno por su cuenta.</small></span></label>
+      <label class="fmtopt"><input type="radio" name="format" value="2hg" ${fmt === '2hg' ? 'checked' : ''}><span><b>Gigante de Dos Cabezas</b><small>Por parejas: dos parejas por mesa, 60 vidas y veneno compartidos, 30 de daño de comandante por jugador, turnos por pareja. La pareja lleva mazos distintos.</small></span></label>
+      ${ev.id && C.rounds(ev.id).length ? html`<small class="warn full">El torneo ya tiene rondas: cambiar la modalidad ahora puede descuadrar la clasificación.</small>` : ''}
+    </fieldset>
     <label>Nombre<input name="name" value="${ev.name || ''}" required placeholder="Commander de los viernes"></label>
     <label>Fecha y hora<input type="datetime-local" name="start_date" value="${local}"></label>
     <label>Torneo de Melee para inscripciones (ID, opcional)<input name="melee_tournament_id" value="${ev.melee_tournament_id || ''}" inputmode="numeric" placeholder="p. ej. 496459"></label>
@@ -92,7 +98,10 @@ function eventForm(ev, action) {
     <label class="check-inline"><input type="checkbox" name="legal_check" value="1" ${ev.legal_check ? 'checked' : ''}> Exigir mazo legal: 100 cartas, una copia de cada, sin prohibidas y dentro de los colores del comandante</label>
     <label>Rondas previstas (se pueden jugar menos; nunca más de las que da el suizo)<input type="number" name="rounds_planned" min="1" max="6" value="${ev.rounds_planned || 4}"></label>
     <label>Minutos por ronda<input type="number" name="round_minutes" min="10" max="240" value="${ev.round_minutes || 75}"></label>
-    <fieldset class="full scoring" data-scoring>
+    <fieldset class="full hg-only"><legend>Puntos en Dos Cabezas</legend>
+      <label>Pareja que gana (cada jugador)<input type="number" name="pts_2hg_win" min="0" max="20" value="${ev.pts_2hg_win ?? 3}"></label>
+      <small class="muted">La que pierde suma lo de «Perder» (${ev.pts_loss ?? 0}). Con número impar de parejas, una descansa y gana la ronda.</small></fieldset>
+    <fieldset class="full scoring ffa-only" data-scoring>
       <legend>Puntos</legend>
       <label>Patrón<select name="scoring_preset" data-preset>
         <option value="">— Elige un patrón para rellenar —</option>
@@ -111,8 +120,8 @@ function eventForm(ev, action) {
       <small class="muted full">No hay empates en las mesas: si una partida no acaba, el puesto se decide por desempate (o con un dado).</small>
       <small class="muted full">Cambiar los puntos con rondas ya jugadas recalcula la clasificación (no rehace emparejamientos).</small>
     </fieldset>
-    <label>Mesas de 3<select name="three_pods">${sel(ev.three_pods || 'bottom', [['bottom', 'Al final de la clasificación'], ['top', 'Arriba de la clasificación']])}</select></label>
-    <label class="check-inline"><input type="checkbox" name="final_top4" value="1" ${ev.final_top4 ? 'checked' : ''}> Opcional: mesa final con el Top 4 al acabar el suizo</label>
+    <label class="ffa-only">Mesas de 3<select name="three_pods">${sel(ev.three_pods || 'bottom', [['bottom', 'Al final de la clasificación'], ['top', 'Arriba de la clasificación']])}</select></label>
+    <label class="check-inline"><input type="checkbox" name="final_top4" value="1" ${ev.final_top4 ? 'checked' : ''}> Opcional: mesa final al acabar el suizo (Top 4; en Dos Cabezas, las 2 primeras parejas)</label>
     <fieldset class="full signupset"><legend>Inscripciones</legend>
       <label class="check-inline"><input type="checkbox" name="self_signup" value="1" ${ev.self_signup ? 'checked' : ''}> Los jugadores se pueden apuntar desde la web con su cuenta</label>
       <label>Plazas (opcional)<input type="number" name="max_players" min="3" max="500" value="${ev.max_players || ''}" placeholder="Sin límite"></label>
@@ -126,7 +135,8 @@ function eventForm(ev, action) {
     </fieldset>
     <fieldset class="full"><legend>Contador de vidas</legend>
       <p class="small muted">Los jugadores abren el contador desde su mesa en el móvil: llevan vidas, daño de comandante y veneno, y al eliminar a alguien anotan quién lo ha hecho. Al quedar uno, envía el resultado con los puestos.</p>
-      <label>Vidas iniciales<select name="life_start">${[40, 30, 25, 20].map(n => html`<option value="${n}" ${(ev.life_start || 40) === n ? 'selected' : ''}>${n}</option>`)}</select></label>
+      <p class="small muted hg-only">En Dos Cabezas: 60 vidas por pareja, veneno compartido (60 elimina) y 30 de daño de comandante a un jugador elimina a su pareja.</p>
+      <label class="ffa-only">Vidas iniciales<select name="life_start">${[40, 30, 25, 20].map(n => html`<option value="${n}" ${(ev.life_start || 40) === n ? 'selected' : ''}>${n}</option>`)}</select></label>
       <label class="check-inline"><input type="checkbox" name="life_auto" value="1" ${ev.life_auto ? 'checked' : ''}> Los resultados del contador se anotan solos, sin confirmarlos la tienda</label>
       <label>Al acabar el tiempo de ronda<select name="time_mode"><option value="lap" ${(ev.time_mode || 'lap') === 'lap' ? 'selected' : ''}>Se termina la vuelta y muerte súbita</option><option value="extra" ${ev.time_mode === 'extra' ? 'selected' : ''}>Turnos extra</option></select></label>
       <label>Turnos extra (si se eligen)<select name="extra_turns">${[[5, '5 turnos'], [3, '3 turnos'], [4, '4 turnos'], [6, '6 turnos'], [0, 'No contar']].map(([n, t]) => html`<option value="${n}" ${(ev.extra_turns ?? 5) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
@@ -139,7 +149,8 @@ function eventForm(ev, action) {
     <label class="full">Información para la página pública (premios, reglas, horario…)<textarea name="info" rows="6" class="rich">${ev.info || ''}</textarea></label>
     ${ev.id ? require('../views/html').calTextButton(`c:${ev.id}`) : ''}
     <div class="full"><button class="btn">Guardar</button></div></form>
-    <script>(function(){var f=document.currentScript.previousElementSibling.querySelector('[data-scoring]');if(!f)return;
+    <script>(function(){var fm=document.currentScript.previousElementSibling;fm.querySelectorAll('[name=format]').forEach(function(r){r.onchange=function(){fm.dataset.fmt=r.value}})})();</script>
+    <script>(function(){var f=document.currentScript.previousElementSibling.previousElementSibling.querySelector('[data-scoring]');if(!f)return;
       var mode=f.querySelector('[data-mode]');function show(){f.dataset.mode=mode.value}mode.onchange=show;show();
       f.querySelector('[data-preset]').onchange=function(){var v=this.value.split('|');if(!v[0])return;mode.value=v[0];
         if(v[0]==='size'){f.querySelector('[name=pts_win4]').value=v[1];f.querySelector('[name=pts_win3]').value=v[2];f.querySelector('[name=pts_loss]').value=v[3]}
@@ -159,6 +170,7 @@ function eventParams(b) {
 }
 function saveLife(id, b) {
   require('../life');
+  db.prepare('UPDATE cmd_events SET format = ?, pts_2hg_win = ? WHERE id = ?').run(b.format === '2hg' ? '2hg' : 'ffa', ptsN(b.pts_2hg_win, 3), id);
   db.prepare('UPDATE cmd_events SET avoid_regulars = ?, balance_bracket = ? WHERE id = ?').run(b.avoid_regulars ? 1 : 0, b.balance_bracket ? 1 : 0, id);
   db.prepare('UPDATE cmd_events SET extra_turns = ? WHERE id = ?').run(b.extra_turns == null ? 5 : Math.min(Math.max(Number(b.extra_turns) || 0, 0), 10), id);
   db.prepare('UPDATE cmd_events SET time_mode = ? WHERE id = ?').run(b.time_mode === 'extra' ? 'extra' : 'lap', id);
@@ -195,7 +207,7 @@ r.get('/', (req, res) => {
     </div>
     ${events.length ? html`<div class="evlist">${events.map(e => html`
       <div class="evrow" data-st="${e.status}">
-        <a class="evmain" href="/admin/commander/${e.id}"><b>${e.name}</b><small>${fmtDate(e.start_date)} · ${players.get(e.id).c} jugadores</small></a>
+        <a class="evmain" href="/admin/commander/${e.id}"><b>${e.name}</b><small>${fmtDate(e.start_date)} · ${players.get(e.id).c} jugadores${e.format === '2hg' ? ' · Dos Cabezas' : ''}</small></a>
         <span class="stchip st-${e.status}">${label[e.status]}</span>
         <div class="evact">
           <a class="btn ghost small" href="/admin/commander/${e.id}/editar">Editar</a>
@@ -204,7 +216,7 @@ r.get('/', (req, res) => {
       </div>`)}
       <p class="muted evempty" hidden>No hay torneos con los estados elegidos.</p></div>`
     : html`<div class="panel"><p>Aún no hay torneos de Commander.</p><a class="btn" href="/admin/commander/nuevo">Crear el primero</a></div>`}
-    <p class="small muted">Torneos multijugador gestionados aquí: mesas de 4 y 3 (nunca de 2), suizo y clasificación solo por puntos.</p>
+    <p class="small muted">Torneos de Commander gestionados aquí: todos contra todos (mesas de 4 y 3) o Gigante de Dos Cabezas (parejas), suizo y clasificación por puntos. También salen en <a href="/admin/torneos?juego=commander">Torneos</a>.</p>
     <script>(function(){var K='mt_cmd_hide',h;try{h=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){h=[]}
       function apply(){var any=false;document.querySelectorAll('.stpill').forEach(function(b){var off=h.indexOf(b.dataset.st)>=0;b.classList.toggle('on',!off);b.setAttribute('aria-pressed',String(!off))});
         document.querySelectorAll('.evrow').forEach(function(r){var off=h.indexOf(r.dataset.st)>=0;r.hidden=off;if(!off)any=true});
@@ -235,7 +247,29 @@ r.post('/', (req, res) => {
 });
 
 // ---------- Panel del evento ----------
-function podCard(ev, pod, { editable = true, swappable = false } = {}) {
+function podCard2(ev, pod, { editable = true } = {}) {
+  const tA = pod.players.filter(p => p.seat <= 2), tB = pod.players.filter(p => p.seat > 2);
+  const names = t => t.map(p => p.name).join(' y ');
+  const won = t => pod.reported && t.some(p => p.place === 1);
+  if (pod.size === 2) return html`<div class="pod reported bye" id="pod-${pod.id}"><div class="pod-head"><b>Descansa</b><span class="muted">bye · gana la ronda (+${ev.pts_2hg_win ?? 3})</span></div>
+    <div class="team2 win"><span>${names(tA)}</span></div></div>`;
+  const nameOf = id => (pod.players.find(x => x.id === id) || {}).name || '?';
+  const proposal = pod.proposed_at && !pod.reported ? html`<div class="proposal">📱 ${nameOf(pod.proposed_by)} dice: <b>ganan ${names(pod.players.filter(p => p.seat <= 2).some(p => p.id === pod.proposed_winner) ? tA : tB)}</b>
+    <form method="post" action="${base(ev)}/mesa/${pod.id}/propuesta" class="inline"><button name="accion" value="confirmar" class="btn small">Confirmar</button>
+    <button name="accion" value="rechazar" class="btn small ghost">Rechazar</button></form></div>` : '';
+  const lifeOn = db.prepare('SELECT 1 FROM cmd_life WHERE pod_id = ?').get(pod.id);
+  const team = (t, lbl) => html`<button name="result" value="${t[0].id}" class="team2 ${won(t) ? 'win' : ''}" ${editable ? '' : 'disabled'} title="Marcar como pareja ganadora">
+    <span class="seatn">${lbl}</span><span>${t.map(p => html`<b>${p.name}</b>${p.deck ? html`<small class="deck">${p.deck}</small>` : ''}`)}</span>${won(t) ? html`<em class="ptsgot">+${ev.pts_2hg_win ?? 3} 🏆</em>` : ''}</button>`;
+  return html`<div class="pod pod2 ${pod.reported ? 'reported' : ''} ${proposal ? 'proposed' : ''}" id="pod-${pod.id}">${proposal}
+    ${lifeOn ? html`<div class="podkills small"><a class="pill" href="${base(ev)}/mesa/${pod.id}/historial">Contador de vidas · historial</a></div>` : ''}
+    <div class="pod-head"><b>Mesa ${pod.table_number}</b><span class="muted">Dos Cabezas · empieza la 1ª pareja</span>
+      ${pod.reported ? html`<span class="ok">✔</span>` : html`<span class="warn">pendiente</span>`}</div>
+    <form method="post" action="${base(ev)}/mesa/${pod.id}" class="pod-form">${team(tA, '1ª')}<span class="vs2">contra</span>${team(tB, '2ª')}
+      ${editable && pod.reported ? html`<div class="pod-actions"><button name="result" value="clear" class="btn small ghost">Quitar resultado</button></div>` : ''}</form></div>`;
+}
+function podCard(ev, pod, opts = {}) {
+  if (C.is2hg(ev)) return podCard2(ev, pod, opts);
+  const { editable = true, swappable = false } = opts;
   const winner = pod.winner_id;
   const byPlaces = ev.scoring === 'places';
   const nameOf = id => (pod.players.find(x => x.id === id) || {}).name || '?';
@@ -277,6 +311,21 @@ function podCard(ev, pod, { editable = true, swappable = false } = {}) {
     </form>${swappable ? '' : ''}</div>`;
 }
 
+function teamsPanel(ev) {
+  const { teams, solo } = C.teamsOf(ev.id);
+  const loose = solo.filter(p => p.dropped_round == null);
+  const started = C.rounds(ev.id).length > 0;
+  const opt = p => html`<option value="${p.id}">${p.name}${p.mate_wish ? ` (viene con «${p.mate_wish}»)` : ''}</option>`;
+  return html`<details class="panel fold teamspanel ${loose.length ? 'warnp' : 'okp'}" id="parejas" ${loose.length || !started || teams.some(t => t.clash) ? 'open' : ''}><summary><h2>Parejas (${teams.length})${loose.length ? html` · <span class="warn">${loose.length} sin pareja</span>` : ''}</h2></summary>
+    ${teams.length ? html`<div class="teamlist">${teams.map(t => html`<div class="teamrow ${t.clash ? 'clash' : ''}"><div><b>${t.name}</b>
+        <small class="muted">${t.a.deck || 'sin mazo'} · ${t.b.deck || 'sin mazo'}</small>${t.clash ? html`<small class="warn">Llevan el mismo mazo: tienen que ser distintos</small>` : ''}</div>
+      ${!started ? html`<form method="post" action="${base(ev)}/pareja/quitar" class="inline"><input type="hidden" name="a" value="${t.a.id}"><button class="link danger">Separar</button></form>` : ''}</div>`)}</div>` : html`<p class="muted">Aún no hay parejas.</p>`}
+    ${loose.length ? html`<h3>Sin pareja</h3><ul class="looselist">${loose.map(p => html`<li>${p.name}${p.mate_wish ? html` <small class="muted">· dice que viene con «${p.mate_wish}»</small>` : html` <small class="muted">· busca pareja</small>`}</li>`)}</ul>
+      ${loose.length >= 2 ? html`<form method="post" action="${base(ev)}/pareja" class="inline teamform"><select name="a">${loose.map(opt)}</select><span>+</span><select name="b">${[...loose.slice(1), loose[0]].map(opt)}</select><button class="btn small">Juntar</button></form>
+        <div class="actions"><form method="post" action="${base(ev)}/pareja/auto" class="inline"><button class="btn small ghost">Juntar a los que se han nombrado</button></form>
+          <form method="post" action="${base(ev)}/pareja/auto" class="inline" onsubmit="return confirm('¿Juntar al azar a los que siguen sin pareja?')"><input type="hidden" name="random" value="1"><button class="btn small ghost">Juntar al azar a los sueltos</button></form></div>` : html`<p class="small warn">Queda uno sin pareja: búscale compañero o dale drop.</p>`}` : ''}
+    <p class="small muted">Las parejas se presentan juntas («con quién vienes» al apuntarse) y la tienda junta a los que vienen solos. La pareja tiene que llevar mazos distintos. Si uno hace drop, la pareja entera deja de jugar.</p></details>`;
+}
 function prizesPanel(ev, st) {
   const prizes = db.prepare('SELECT * FROM prizes WHERE cmd_event_id = ? ORDER BY id').all(ev.id);
   const total = prizes.reduce((s, p) => s + (p.amount_cents || 0), 0);
@@ -308,7 +357,10 @@ r.get('/:id', (req, res) => {
   const st = C.standings(ev.id);
   const seated = new Set(db.prepare(`SELECT DISTINCT s.player_id id FROM cmd_seats s JOIN cmd_pods pd ON pd.id = s.pod_id
     JOIN cmd_rounds r ON r.id = pd.round_id WHERE r.event_id = ?`).all(ev.id).map(x => x.id));
-  const sizes = C.podSizes(active.length);
+  const two = C.is2hg(ev);
+  const tinfo = two ? C.teamsOf(ev.id) : null;
+  const actTeams = two ? tinfo.teams.filter(t => t.a.dropped_round == null && t.b.dropped_round == null).length : 0;
+  const sizes = two ? (actTeams >= 2 ? [Math.floor(actTeams / 2) + (actTeams % 2 ? ' + descansa 1' : '')] : null) : C.podSizes(active.length);
   const swissDone = rounds.filter(x => x.kind === 'swiss').length;
   const finalExists = rounds.some(x => x.kind === 'final');
   const limit = C.roundLimit(ev.id);
@@ -316,7 +368,7 @@ r.get('/:id', (req, res) => {
   const budget = C.budgetCheck(ev.id);
   const pay = C.paymentStats(ev.id);
   const waiting = C.waitlisted(ev.id);
-  const canPair = ev.status !== 'finished' && complete && !finalExists && active.length >= 3;
+  const canPair = ev.status !== 'finished' && complete && !finalExists && active.length >= (two ? 4 : 3);
   const canNext = canPair && swissDone < limit;
   const swissOver = swissDone >= limit;
   const nextLabel = `Emparejar ronda ${swissDone + 1} de ${limit}`;
@@ -326,12 +378,13 @@ r.get('/:id', (req, res) => {
   const savedPod = req.query.guardada ? db.prepare(`SELECT pd.id, pd.table_number AS table_no FROM cmd_pods pd JOIN cmd_rounds r ON r.id = pd.round_id WHERE pd.id = ? AND r.event_id = ? AND pd.reported = 1`).get(Number(req.query.guardada), ev.id) : null;
   send(res, adminPage(req, ev.name, html`
     ${savedPod ? html`<form method="post" action="${base(ev)}/mesa/${savedPod.id}" class="undo-toast" role="status"><span>Resultado guardado · mesa ${savedPod.table_no}</span><button name="result" value="clear">Deshacer</button><a href="${base(ev)}" aria-label="Cerrar">×</a></form>` : ''}
-    <p><span class="badge" style="--g:#7b5ea7">Commander</span> <span class="status ${ev.status === 'running' ? 'live' : ''}">${statusLabel}</span>
+    <p><span class="badge" style="--g:#7b5ea7">Commander</span>${two ? html` <span class="badge" style="--g:#3369e8">Dos Cabezas</span>` : ''} <span class="status ${ev.status === 'running' ? 'live' : ''}">${statusLabel}</span>
       · ${fmtDate(ev.start_date)} ${ev.price_cents != null ? html`· ${money(ev.price_cents)}` : ''}
       ${(() => { try { const l = db.prepare("SELECT name, ext_url FROM tournaments WHERE source = 'eventlink' AND linked_ref = ?").get(`c:${ev.id}`); return l ? html` · ↔ unido a EventLink: <a href="${l.ext_url}" target="_blank" rel="noopener">${l.name} ↗</a>` : ''; } catch (e) { return ''; } })()}</p>
     <div class="stats">
       <div><b>${active.length}</b><span>activos (${ps.length} inscritos)</span></div>
       <div><b>${swissDone}/${limit}</b><span>rondas · máximo por suizo ${maxR}</span></div>
+      ${two ? html`<div><b>${actTeams}</b><span>parejas activas</span></div>` : ''}
       <div><b>${sizes ? sizes.join('+') : '—'}</b><span>mesas próxima ronda</span></div>
       ${pay ? html`<div><b>${money(pay.collected)}</b><span>cobrado (${pay.paid.length} ${pay.paid.length === 1 ? 'pagado' : 'pagados'})</span></div>
         <div class="${pay.unpaid.length ? 'warnstat' : ''}"><b>${money(pay.pending)}</b><span>pendiente (${pay.unpaid.length} sin pagar)</span></div>` : ''}
@@ -361,12 +414,13 @@ r.get('/:id', (req, res) => {
         No cuentan las tierras básicas. ${ev.budget_ex_commander ? 'No cuenta el comandante. ' : ''}${ev.budget_lock ? 'Se cierra al empezar.' : ''}</p></section>` : ''}
     ${ev.rounds_planned > maxR && ev.status !== 'finished' ? html`<div class="flash">Previstas ${ev.rounds_planned} rondas, pero con estos jugadores el suizo da como máximo ${maxR}: se jugarán ${maxR}.</div>` : ''}
     ${canPair && swissOver ? html`<div class="flash">Suizo completado (${limit} rondas). ${ev.final_top4 ? 'Crea la mesa final o termina el torneo.' : 'Ya puedes terminar el torneo.'}</div>` : ''}
+    ${two ? teamsPanel(ev) : ''}
     ${sizes && sizes[0] === 5 ? html`<div class="flash err">Con 5 jugadores no se pueden hacer mesas de 3 y 4: se hará una mesa de 5.</div>` : ''}
     <div class="actions">
       ${canNext ? html`<form method="post" action="${base(ev)}/emparejar" class="inline"><button class="btn">${nextLabel}</button>
         ${budget && swissDone === 0 && (budget.missing.length || budget.over.length) ? html`<label class="check-inline small"><input type="checkbox" name="force" value="1"> Emparejar aunque haya mazos sin validar o por encima</label>` : ''}
         ${pay && swissDone === 0 && pay.unpaid.length ? html`<label class="check-inline small warn"><input type="checkbox" name="force_pay" value="1"> Empezar aunque haya ${pay.unpaid.length} sin pagar</label>` : ''}</form>` : ''}
-      ${ev.final_top4 && canPair && swissOver && active.length >= 4 ? html`<form method="post" action="${base(ev)}/final"><button class="btn">Crear mesa final (Top 4)</button></form>` : ''}
+      ${ev.final_top4 && canPair && swissOver && active.length >= 4 ? html`<form method="post" action="${base(ev)}/final"><button class="btn">${two ? 'Crear la final (2 primeras parejas)' : 'Crear mesa final (Top 4)'}</button></form>` : ''}
       ${ev.status !== 'finished' && rounds.length && complete ? html`<form method="post" action="${base(ev)}/terminar" onsubmit="return confirm('¿Dar el torneo por terminado?')"><button class="btn ghost">Terminar torneo</button></form>` : ''}
       ${ev.status === 'finished' ? html`<form method="post" action="${base(ev)}/reabrir"><button class="btn ghost">Reabrir</button></form>` : ''}
       ${last && !pods.some(p => p.reported) ? html`<form method="post" action="${base(ev)}/deshacer" class="push-end" onsubmit="return confirm('¿Deshacer la ronda ${last.number}? Se borran sus emparejamientos.')"><button class="btn danger-ghost">Deshacer ronda ${last.number}</button></form>` : ''}
@@ -396,11 +450,11 @@ r.get('/:id', (req, res) => {
         <form method="post" action="${base(ev)}/timer" class="inline"><input name="minutes" type="number" value="${ev.round_minutes}" style="width:5em"> min
           <button class="btn small">${last.timer_end ? 'Reiniciar reloj' : 'Iniciar reloj'}</button></form>
         ${last.timer_end ? html`<form method="post" action="${base(ev)}/timer"><input type="hidden" name="stop" value="1"><button class="btn small ghost">Parar</button></form>` : ''}</div></div>
-      <p class="small muted">Pulsa el nombre del ganador de cada mesa. El número indica el orden de turno: empieza quien va 1º.</p>
+      <p class="small muted">${two ? 'Pulsa la pareja que gana cada mesa. Empieza la 1ª pareja (no roba en su primer turno).' : 'Pulsa el nombre del ganador de cada mesa. El número indica el orden de turno: empieza quien va 1º.'}</p>
       ${pods.filter(p => p.proposed_at && !p.reported).length ? html`<form method="post" action="${base(ev)}/confirmar-todas" class="inline"><button class="btn">Confirmar los ${pods.filter(p => p.proposed_at && !p.reported).length} resultados enviados desde el móvil</button></form>` : ''}
       <div class="pods">${pods.map(p => podCard(ev, p))}</div>
       ${pods.some(p => !p.reported) && pods.length > 1 ? html`<form method="post" action="${base(ev)}/cambiar" class="inline swapform">
-        <span class="small muted">Cambiar de mesa:</span>
+        <span class="small muted">${two ? 'Cambiar de mesa (se mueve la pareja entera):' : 'Cambiar de mesa:'}</span>
         <select name="a">${pods.filter(p => !p.reported).flatMap(p => p.players.map(x => html`<option value="${x.id}">M${p.table_number} · ${x.name}</option>`))}</select>
         <span>⇄</span>
         <select name="b">${pods.filter(p => !p.reported).flatMap(p => p.players.map(x => html`<option value="${x.id}">M${p.table_number} · ${x.name}</option>`))}</select>
@@ -408,9 +462,9 @@ r.get('/:id', (req, res) => {
     </section>` : html`<section class="panel"><p>Añade jugadores (o impórtalos de Melee) y pulsa <b>Emparejar ronda 1</b>.</p></section>`}
 
     <div class="cols">
-      <section class="panel"><h2>Clasificación</h2>${st.some(p => p.played) ? html`<div class="tablewrap"><table class="tbl cmdst"><thead><tr><th>#</th><th>Jugador</th><th class="num">Pts</th><th class="num">V-D-E</th>
+      <section class="panel"><h2>Clasificación${two ? ' por parejas' : ''}</h2>${st.some(p => p.played) ? html`<div class="tablewrap"><table class="tbl cmdst"><thead><tr><th>#</th><th>${two ? 'Pareja' : 'Jugador'}</th><th class="num">Pts</th><th class="num">V-D-E</th>
         <th class="num">Mesas</th></tr></thead><tbody>
-        ${st.map(p => html`<tr class="${p.dropped != null ? 'dim' : ''}"><td>${p.rank}${p.champion ? ' 🏆' : ''}</td><td>${p.name}${p.dropped != null ? html` <small>(drop)</small>` : ''}</td>
+        ${(two ? C.teamStandings(ev.id, st) : st).map(p => html`<tr class="${p.dropped != null ? 'dim' : ''}"><td>${p.rank}${p.champion ? ' 🏆' : ''}</td><td>${p.name}${p.dropped != null ? html` <small>(drop)</small>` : ''}</td>
           <td class="num strong">${p.points}</td><td class="num">${p.wins}-${p.losses}-${p.draws}</td><td class="num">${p.played}</td></tr>`)}</tbody></table></div>
         <p class="small muted">Clasificación solo por puntos; los empatados comparten puesto. Para emparejar y para el corte de la mesa final, los empates a puntos se resuelven por sorteo.</p>`
     : html`<p class="muted">Aún no hay resultados.</p>`}</section>
@@ -422,6 +476,7 @@ r.get('/:id', (req, res) => {
         ${ev.melee_tournament_id ? html`<form method="post" action="${base(ev)}/importar"><button class="btn small">Importar inscritos de Melee (#${ev.melee_tournament_id})</button></form>` : ''}
         ${evDups.length ? html`<div class="notice small"><b>${evDups.length} posible${evDups.length > 1 ? 's' : ''} duplicado${evDups.length > 1 ? 's' : ''}</b> con jugadores de este evento: ${evDups.slice(0, 3).map((d, i) => html`${i ? ', ' : ''}${d.a.name} ⇄ ${d.b.name}`)}${evDups.length > 3 ? '…' : ''} <a href="/admin/vincular">Revisar</a></div>` : ''}
         <table class="tbl"><tbody>${ps.map(p => html`<tr class="${p.dropped_round != null ? 'dim' : ''}"><td><a href="/admin/jugadores/${encodeURIComponent(pk.get(p.id))}" class="plain">${p.name}</a> ${p.username ? html`<small class="muted">${p.username}</small>` : ''}
+          ${two ? (() => { const m = C.mateId(p.id); const mp = m && ps.find(x => x.id === m); return mp ? html`<small class="pill" title="Su pareja en Dos Cabezas">con ${mp.name}</small> ` : html`<a href="#parejas" class="pill warn">sin pareja${p.mate_wish ? ` · «${p.mate_wish}»` : ''}</a> `; })() : ''}
           ${!p.username && pk.get(p.id).startsWith('u:') ? html`<small class="pill" title="Unido a su ficha de Melee">↔ @${uname(pk.get(p.id).slice(2))}</small>` : ''}
           ${p.deck_legal === 0 ? html`<a href="${base(ev)}/jugadores/${p.id}/mazo-detalle" class="pill warn" title="El mazo no es legal en Commander">⚠ no legal</a> ` : ''}
           ${p.deck_bracket != null ? html`<a href="${base(ev)}/jugadores/${p.id}/mazo-detalle" class="pill ${ev.bracket_max && p.deck_bracket > Math.max(ev.bracket_max, 2) ? 'warn' : ''}" title="Bracket estimado">B${p.deck_bracket === 2 ? '1-2' : p.deck_bracket}</a> ` : ''}
@@ -590,9 +645,28 @@ r.post('/:id/jugadores/:pid/drop', (req, res) => {
   const p = db.prepare('SELECT * FROM cmd_players WHERE id = ? AND event_id = ?').get(Number(req.params.pid), ev.id);
   if (!p) return back(res, base(ev), 'Jugador no encontrado', true);
   const cur = C.currentRound(ev.id);
-  db.prepare('UPDATE cmd_players SET dropped_round = ? WHERE id = ?').run(p.dropped_round != null ? null : (cur ? cur.number : 0), p.id);
+  const m = C.is2hg(ev) ? C.mateId(p.id) : null;
+  for (const id of [p.id, m].filter(Boolean)) db.prepare('UPDATE cmd_players SET dropped_round = ? WHERE id = ?').run(p.dropped_round != null ? null : (cur ? cur.number : 0), id);
   if (ev.status === 'setup' && p.dropped_round == null) { const up = C.promoteWaitlist(ev.id); if (up.length) notifyPromoted(req, ev, up).catch(() => {}); }
-  back(res, base(ev), p.dropped_round != null ? `${p.name} vuelve a jugar` : `${p.name} hace drop (no se le emparejará más)`);
+  const mn = m ? ` y su pareja (${db.prepare('SELECT name FROM cmd_players WHERE id = ?').get(m).name})` : '';
+  back(res, base(ev), p.dropped_round != null ? `${p.name}${mn} vuelve${mn ? 'n' : ''} a jugar` : `${p.name}${mn} hace${mn ? 'n' : ''} drop (no se ${mn ? 'les' : 'le'} emparejará más)`);
+});
+
+// Parejas de Dos Cabezas
+r.post('/:id/pareja', (req, res) => {
+  const ev = loadEv(req, res); if (!ev) return;
+  try { C.setMate(ev.id, req.body.a, req.body.b); back(res, base(ev) + '#parejas', 'Pareja hecha'); } catch (e) { back(res, base(ev) + '#parejas', e.message, true); }
+});
+r.post('/:id/pareja/quitar', (req, res) => {
+  const ev = loadEv(req, res); if (!ev) return;
+  try { C.unsetMate(ev.id, req.body.a); back(res, base(ev) + '#parejas', 'Pareja separada'); } catch (e) { back(res, base(ev) + '#parejas', e.message, true); }
+});
+r.post('/:id/pareja/auto', (req, res) => {
+  const ev = loadEv(req, res); if (!ev) return;
+  try {
+    const made = C.autoMates(ev.id, { random: !!req.body.random });
+    back(res, base(ev) + '#parejas', made.length ? `${made.length} pareja(s): ${made.map(([a, b]) => `${a.name} y ${b.name}`).join(', ')}` : 'No había nadie más que juntar', !made.length);
+  } catch (e) { back(res, base(ev) + '#parejas', e.message, true); }
 });
 
 // Móvil del jugador (por si alguien se hace pasar por otro)
@@ -700,7 +774,7 @@ r.post('/:id/emparejar', async (req, res) => {
   try {
     const out = C.pairNextRound(ev.id);
     await notifyRound(req, C.getEvent(ev.id));
-    back(res, base(ev), `Ronda ${out.round}: ${out.pods} mesas${out.repeats ? ` (${out.repeats} parejas repiten rival: se prioriza juntar por puntos)` : ', sin repetir rivales'}`);
+    back(res, base(ev), `Ronda ${out.round}: ${out.pods} mesas${out.bye ? ` · descansa ${out.bye}` : ''}${out.repeats ? ` (${out.repeats} parejas repiten rival: se prioriza juntar por puntos)` : ', sin repetir rivales'}`);
   } catch (e) { back(res, base(ev), e.message, true); }
 });
 
@@ -765,7 +839,7 @@ r.post('/:id/confirmar-todas', (req, res) => {
 
 r.post('/:id/jugadores/:pid/mazo', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
-  C.setDeck(ev.id, Number(req.params.pid), req.body.deck);
+  try { C.setDeck(ev.id, Number(req.params.pid), req.body.deck); } catch (e) { return back(res, base(ev), e.message, true); }
   res.redirect(base(ev));
 });
 
@@ -808,6 +882,8 @@ r.post('/:id/jugadores/:pid/mazo-detalle', async (req, res) => {
   const url = `${base(ev)}/jugadores/${p.id}/mazo-detalle`;
   try {
     const result = await deckvalue.value(String(req.body.list || ''));
+    const clash = C.deckClashMsg(ev.id, p.id, result.commander);
+    if (clash) throw new Error(clash);
     const counted = C.setDeckValue(ev.id, p.id, result, req.body.list);
     const eur = counted.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
     back(res, url, ev.budget_cents ? `Lista guardada: ${eur} para el presupuesto` : `Lista guardada (valor ${eur})`);

@@ -107,6 +107,11 @@ addColumn('cmd_players', 'signed_via', 'TEXT');
 addColumn('cmd_players', 'signed_at', 'TEXT');
 addColumn('cmd_events', 'self_signup', 'INTEGER DEFAULT 0');
 addColumn('cmd_events', 'max_players', 'INTEGER');
+// Modalidad: 'ffa' (todos contra todos, mesas de 3/4) o '2hg' (Gigante de Dos Cabezas: parejas, mesas de 2 parejas)
+addColumn('cmd_events', 'format', "TEXT DEFAULT 'ffa'");
+addColumn('cmd_events', 'pts_2hg_win', 'INTEGER DEFAULT 3');
+addColumn('cmd_players', 'mate_id', 'INTEGER');   // su pareja en Dos Cabezas (las dos fichas se apuntan la una a la otra)
+addColumn('cmd_players', 'mate_wish', 'TEXT');    // con quién dice que viene al apuntarse
 db.exec(`CREATE TABLE IF NOT EXISTS cmd_activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, player_id INTEGER, action TEXT, detail TEXT, ip TEXT, ua TEXT, at TEXT DEFAULT (datetime('now'))
 )`);
@@ -148,7 +153,20 @@ function recommendedRounds(n) {
 }
 
 // Máximo de rondas suizas del evento: según los jugadores que han empezado (o los apuntados si aún no empezó)
+// Dos Cabezas: suizo de parejas (una contra otra)
+function teamRounds(t) {
+  if (t <= 2) return 1;
+  if (t <= 4) return 2;
+  if (t <= 8) return 3;
+  if (t <= 16) return 4;
+  return 5;
+}
 function maxSwissRounds(eventId) {
+  if (is2hg(getEvent(eventId))) {
+    const t = teamsOf(eventId).teams.filter(x => x.a.dropped_round == null && x.b.dropped_round == null).length;
+    const n = db.prepare('SELECT COUNT(*) c FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL AND COALESCE(waitlist, 0) = 0').get(eventId).c;
+    return teamRounds(Math.max(2, t, Math.floor(n / 2)));
+  }
   const started = db.prepare(`SELECT COUNT(DISTINCT s.player_id) c FROM cmd_seats s JOIN cmd_pods pd ON pd.id = s.pod_id
     JOIN cmd_rounds r ON r.id = pd.round_id WHERE r.event_id = ? AND r.kind = 'swiss'`).get(eventId).c;
   const n = started || db.prepare('SELECT COUNT(*) c FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL AND COALESCE(waitlist, 0) = 0').get(eventId).c;
@@ -193,6 +211,103 @@ function roundComplete(roundId) {
   return db.prepare('SELECT COUNT(*) c FROM cmd_pods WHERE round_id = ? AND reported = 0').get(roundId).c === 0;
 }
 
+// ---------- Gigante de Dos Cabezas ----------
+const is2hg = ev => !!ev && ev.format === '2hg';
+const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^@/, '').replace(/\s+/g, ' ').trim();
+const sameDeck = (a, b) => !!a && !!b && normName(a) === normName(b);
+const teamName = (a, b) => `${pubName(a)} y ${pubName(b)}`;
+// Parejas del evento (las dos fichas se apuntan la una a la otra) y jugadores sueltos
+function teamsOf(eventId) {
+  const ps = players(eventId), byId = new Map(ps.map(p => [p.id, p])), seen = new Set(), teams = [], solo = [];
+  for (const p of ps) {
+    if (seen.has(p.id)) continue;
+    const m = p.mate_id ? byId.get(p.mate_id) : null;
+    seen.add(p.id);
+    if (m && m.mate_id === p.id) { seen.add(m.id); const [a, b] = p.id < m.id ? [p, m] : [m, p]; teams.push({ key: a.id, ids: [a.id, b.id], a, b, name: teamName(a, b), clash: sameDeck(a.deck, b.deck) }); }
+    else solo.push(p);
+  }
+  return { teams, solo };
+}
+const mateId = pid => { const p = db.prepare('SELECT id, mate_id FROM cmd_players WHERE id = ?').get(pid); if (!p || !p.mate_id) return null; const m = db.prepare('SELECT mate_id FROM cmd_players WHERE id = ?').get(p.mate_id); return m && m.mate_id === p.id ? p.mate_id : null; };
+const playedAny = ids => ids.some(id => db.prepare('SELECT 1 FROM cmd_seats WHERE player_id = ?').get(id));
+function setMate(eventId, a, b) {
+  a = Number(a); b = Number(b);
+  if (a === b) throw new Error('Elige a dos jugadores distintos');
+  const pa = db.prepare('SELECT * FROM cmd_players WHERE id = ? AND event_id = ?').get(a, eventId), pb = db.prepare('SELECT * FROM cmd_players WHERE id = ? AND event_id = ?').get(b, eventId);
+  if (!pa || !pb) throw new Error('Jugador no encontrado');
+  const touched = [a, b, mateId(a), mateId(b)].filter(Boolean);
+  if (playedAny(touched)) throw new Error('Ya han jugado alguna ronda: no se puede cambiar la pareja');
+  if (sameDeck(pa.deck, pb.deck)) throw new Error(`Los dos llevan ${pa.deck}: la pareja tiene que llevar mazos distintos`);
+  db.transaction(() => {
+    db.prepare(`UPDATE cmd_players SET mate_id = NULL WHERE event_id = ? AND (id IN (${touched.map(() => '?').join(',')}) OR mate_id IN (?, ?))`).run(eventId, ...touched, a, b);
+    db.prepare('UPDATE cmd_players SET mate_id = ? WHERE id = ?').run(b, a);
+    db.prepare('UPDATE cmd_players SET mate_id = ? WHERE id = ?').run(a, b);
+  })();
+}
+function unsetMate(eventId, a) {
+  const m = mateId(Number(a));
+  if (playedAny([Number(a), m].filter(Boolean))) throw new Error('Ya han jugado alguna ronda: no se puede deshacer la pareja');
+  db.prepare('UPDATE cmd_players SET mate_id = NULL WHERE event_id = ? AND (id = ? OR mate_id = ?)').run(eventId, Number(a), Number(a));
+}
+// Quién encaja con «con quién vengo»: nombre o nick del otro jugador
+function wishTarget(p, pool) {
+  const w = normName(p.mate_wish);
+  if (w.length < 2) return null;
+  const hits = pool.filter(o => o.id !== p.id && [o.name, o.username].some(n => n && (normName(n) === w || normName(n).split(' ')[0] === w || normName(n).startsWith(w + ' '))));
+  return hits.length === 1 ? hits[0] : null;
+}
+// Junta a los sueltos: primero los que se han nombrado (si el otro no ha pedido a otra persona), luego al azar si se pide
+function autoMates(eventId, { random = false } = {}) {
+  const made = [];
+  let { solo } = teamsOf(eventId);
+  solo = solo.filter(p => p.dropped_round == null && !playedAny([p.id]));
+  for (const p of [...solo]) {
+    if (!solo.includes(p)) continue;
+    const t = wishTarget(p, solo);
+    if (!t) continue;
+    const back = wishTarget(t, solo);
+    if (t.mate_wish && (!back || back.id !== p.id)) continue;
+    if (sameDeck(p.deck, t.deck)) continue;
+    setMate(eventId, p.id, t.id); made.push([p, t]); solo = solo.filter(x => x !== p && x !== t);
+  }
+  if (random) {
+    const rand = rng(Date.now() % 1e9);
+    const rest = shuffle(solo.filter(p => !normName(p.mate_wish)), rand).concat(solo.filter(p => normName(p.mate_wish)));
+    while (rest.length >= 2) {
+      const p = rest.shift(), i = rest.findIndex(o => !sameDeck(o.deck, p.deck));
+      if (i < 0) break;
+      const [t] = rest.splice(i, 1);
+      setMate(eventId, p.id, t.id); made.push([p, t]);
+    }
+  }
+  return made;
+}
+// La pareja tiene que llevar mazos distintos
+function deckClashMsg(eventId, playerId, deck) {
+  const ev = getEvent(eventId);
+  if (!is2hg(ev) || !deck) return null;
+  const m = mateId(playerId);
+  const mp = m && db.prepare('SELECT name, deck FROM cmd_players WHERE id = ?').get(m);
+  return mp && sameDeck(mp.deck, deck) ? `${mp.name}, tu pareja, ya lleva ${mp.deck}: en Dos Cabezas la pareja tiene que llevar mazos distintos` : null;
+}
+// Clasificación por parejas (las dos fichas suman lo mismo)
+function teamStandings(eventId, st = standings(eventId)) {
+  const { teams } = teamsOf(eventId);
+  const of = new Map(); teams.forEach(t => t.ids.forEach(id => of.set(id, t)));
+  const seen = new Set(), rows = [];
+  for (const p of st) {
+    const t = of.get(p.id); if (!t || seen.has(t.key)) continue;
+    seen.add(t.key);
+    const q = st.find(x => x.id === (t.a.id === p.id ? t.b.id : t.a.id)) || {};
+    rows.push({ ...p, key: t.key, ids: t.ids, mate: q, name: t.name, deck: [p.deck, q.deck].filter(Boolean).join(' / '), dropped: p.dropped != null || q.dropped != null ? (p.dropped ?? q.dropped) : null,
+      finalist: !!(p.finalist || q.finalist), champion: !!(p.champion || q.champion) });
+  }
+  const fin = rows.filter(r => r.finalist), rest = rows.filter(r => !r.finalist);
+  fin.forEach((r, i) => { r.rank = r.champion ? 1 : i + 1; });
+  sharedRanks(rest, fin.length);
+  return [...fin, ...rest];
+}
+
 // ---------- Puntuación ----------
 function placesList(ev) {
   return String(ev.pts_places || '3,2,1,0').split(/[,;\s]+/).map(Number).filter(n => Number.isFinite(n));
@@ -200,6 +315,7 @@ function placesList(ev) {
 // Puntos de un jugador en una mesa con resultado. place: su puesto (1 = ganador) o null
 function pointsFor(ev, pod, place) {
   if (pod.is_draw) return ev.draw_points ?? 1;
+  if (is2hg(ev)) return place === 1 ? ev.pts_2hg_win ?? 3 : ev.pts_loss ?? 0;
   if (ev.scoring === 'places') {
     if (!place) return ev.pts_loss ?? 0;
     const l = placesList(ev);
@@ -210,6 +326,7 @@ function pointsFor(ev, pod, place) {
 }
 // Texto corto con el sistema de puntos del evento
 function scoringText(ev) {
+  if (is2hg(ev)) return `Dos Cabezas: la pareja que gana ${ev.pts_2hg_win ?? 3} pts cada uno · la que pierde ${ev.pts_loss ?? 0} · sin empates`;
   if (ev.scoring === 'places') {
     const l = placesList(ev);
     return `por puestos: ${l.map((v, i) => `${i + 1}º ${v}`).join(' · ')} pts · sin empates (se desempata siempre)`;
@@ -271,7 +388,7 @@ function standings(eventId, { includeFinal = true } = {}) {
       } else if (fin.reported && !fin.is_draw && fin.winner_id) {
         finalists.sort((a, b) => (b.id === fin.winner_id) - (a.id === fin.winner_id));
       }
-      finalists.forEach(p => { p.finalist = true; p.champion = fin.reported && !fin.is_draw && p.id === fin.winner_id; });
+      finalists.forEach(p => { p.finalist = true; p.champion = fin.reported && !fin.is_draw && (p.id === fin.winner_id || (is2hg(ev) && fplace.get(p.id) === 1)); });
       const champ = finalists.filter(p => p.champion);
       champ.forEach(p => { p.rank = 1; });
       if (fin.reported && [...fplace.values()].some(Boolean)) {
@@ -400,6 +517,7 @@ function pairNextRound(eventId) {
   const swissDone = db.prepare("SELECT COUNT(*) c FROM cmd_rounds WHERE event_id = ? AND kind = 'swiss'").get(eventId).c;
   const limit = roundLimit(eventId);
   if (swissDone >= limit) throw new Error(`Ya se han jugado las ${limit} rondas de suizo de este torneo`);
+  if (is2hg(ev)) return pairTeams(eventId, ev, last);
   const st = standings(eventId, { includeFinal: false });
   const active = st.filter(p => p.dropped == null);
   const sizes = podSizes(active.length);
@@ -434,11 +552,65 @@ function pairNextRound(eventId) {
   return { round: roundNo, pods: seated.length, repeats };
 }
 
+// Dos Cabezas: suizo de parejas. Cada mesa son dos parejas (4 jugadores: 1º y 2º una pareja, 3º y 4º la otra).
+// Con un número impar de parejas, la que va peor sin bye todavía descansa y gana la ronda (mesa de 2).
+function pairTeams(eventId, ev, last) {
+  const st = standings(eventId, { includeFinal: false }), info = new Map(st.map(p => [p.id, p]));
+  const { teams, solo } = teamsOf(eventId);
+  const loose = solo.filter(p => p.dropped_round == null);
+  if (loose.length) throw new Error(`Sin pareja: ${loose.map(p => p.name).join(', ')}. Júntalos en parejas (o dales drop) antes de emparejar`);
+  const act = teams.filter(t => t.a.dropped_round == null && t.b.dropped_round == null);
+  if (act.length < 2) throw new Error('Hacen falta al menos 2 parejas activas');
+  const roundNo = (last ? last.number : 0) + 1;
+  const rand = rng(eventId * 1000 + roundNo);
+  const byes = new Map(act.map(t => [t.key, db.prepare(`SELECT COUNT(*) c FROM cmd_seats s JOIN cmd_pods pd ON pd.id = s.pod_id JOIN cmd_rounds r ON r.id = pd.round_id
+    WHERE r.event_id = ? AND r.kind = 'swiss' AND pd.size = 2 AND s.player_id = ?`).get(eventId, t.key).c]));
+  const tinfo = new Map(act.map(t => [t.key, { points: (info.get(t.key) || {}).points || 0, threes: 0, seat1: (info.get(t.key) || {}).seat1 || 0 }]));
+  const teamOf = new Map(); teams.forEach(t => t.ids.forEach(id => teamOf.set(id, t.key)));
+  const tp = new Map();
+  for (const [k, n] of history(eventId)) {
+    const [x, y] = k.split('-').map(Number), a = teamOf.get(x), b = teamOf.get(y);
+    if (a == null || b == null || a === b) continue;
+    const kk = pairKey(a, b); tp.set(kk, Math.max(tp.get(kk) || 0, n));
+  }
+  let pool = act.map(t => t.key), bye = null;
+  if (pool.length % 2) {
+    const cand = shuffle(pool, rand).sort((a, b) => byes.get(a) - byes.get(b) || tinfo.get(a).points - tinfo.get(b).points);
+    bye = cand[0]; pool = pool.filter(k => k !== bye);
+  }
+  const sizes = pool.map(() => 2).slice(0, pool.length / 2);
+  let best = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const order = roundNo === 1 ? shuffle(pool, rand) : pool.map(k => ({ k, p: tinfo.get(k).points, r: attempt ? rand() : 0 })).sort((a, b) => b.p - a.p || a.r - b.r).map(x => x.k);
+    const res = buildPods(order, sizes, tinfo, tp, null);
+    const total = res.pods.reduce((s, p, i) => s + podCost(p, 2, tinfo, tp, null), 0);
+    if (!best || total < best.total) best = { ...res, total };
+    if (roundNo === 1) break;
+  }
+  const byKey = new Map(act.map(t => [t.key, t]));
+  // Empieza la pareja que menos veces ha empezado
+  const seated = best.pods.map(([x, y]) => { const [f, s2] = tinfo.get(x).seat1 <= tinfo.get(y).seat1 ? [x, y] : [y, x]; return [...byKey.get(f).ids, ...byKey.get(s2).ids]; });
+  if (bye) seated.push(byKey.get(bye).ids);
+  const num = insertRound(eventId, 'swiss', seated);
+  if (bye) {
+    const rd = db.prepare('SELECT id FROM cmd_rounds WHERE event_id = ? AND number = ?').get(eventId, num);
+    const bp = db.prepare('SELECT id FROM cmd_pods WHERE round_id = ? AND size = 2').get(rd.id);
+    db.prepare('UPDATE cmd_seats SET place = 1 WHERE pod_id = ?').run(bp.id);
+    db.prepare("UPDATE cmd_pods SET winner_id = ?, reported = 1, reported_at = datetime('now') WHERE id = ?").run(bye, bp.id);
+  }
+  return { round: roundNo, pods: best.pods.length, repeats: best.repeats, bye: bye ? byKey.get(bye).name : null };
+}
+
 function pairFinal(eventId) {
   const last = currentRound(eventId);
   if (!last) throw new Error('Todavía no hay rondas');
   if (last.kind === 'final') throw new Error('La mesa final ya existe');
   if (!roundComplete(last.id)) throw new Error(`Faltan resultados de la ronda ${last.number}`);
+  if (is2hg(getEvent(eventId))) {
+    const top = teamStandings(eventId, standings(eventId, { includeFinal: false })).filter(t => t.dropped == null).slice(0, 2);
+    if (top.length < 2) throw new Error('Hacen falta dos parejas para la final');
+    return insertRound(eventId, 'final', [[...top[0].ids, ...top[1].ids]]);
+  }
   const top = standings(eventId, { includeFinal: false }).filter(p => p.dropped == null).slice(0, 4);
   if (top.length < 3) throw new Error('No hay suficientes jugadores para la mesa final');
   insertRound(eventId, 'final', [top.map(p => p.id)]);
@@ -460,7 +632,19 @@ function reportPod(podId, result) {
   const pod = db.prepare('SELECT * FROM cmd_pods WHERE id = ?').get(podId);
   if (!pod) throw new Error('Mesa no encontrada');
   const clearPlaces = () => db.prepare('UPDATE cmd_seats SET place = NULL WHERE pod_id = ?').run(podId);
-  if (result && typeof result === 'object') {
+  const pev = getEvent(db.prepare('SELECT event_id FROM cmd_rounds WHERE id = ?').get(pod.round_id).event_id);
+  // Dos Cabezas: gana una pareja (los dos 1º) y pierde la otra (los dos 2º)
+  if (is2hg(pev) && !['clear', 'draw', 'draw-legacy'].includes(result)) {
+    const w = Number(result && typeof result === 'object' ? (Array.isArray(result.order) ? result.order[0] : (Object.entries(result.places || {}).find(([, v]) => Number(v) === 1) || [])[0]) : result);
+    const seated = db.prepare('SELECT player_id FROM cmd_seats WHERE pod_id = ?').all(podId).map(r => r.player_id);
+    if (!seated.includes(w)) throw new Error('Ese jugador no está en la mesa');
+    const m = mateId(w);
+    db.transaction(() => {
+      const up = db.prepare('UPDATE cmd_seats SET place = ? WHERE pod_id = ? AND player_id = ?');
+      for (const id of seated) up.run(id === w || id === m ? 1 : 2, podId, id);
+      db.prepare('UPDATE cmd_pods SET winner_id = ?, is_draw = 0, reported = 1 WHERE id = ?').run(Math.min(w, m || w), podId);
+    })();
+  } else if (result && typeof result === 'object') {
     const seated = db.prepare('SELECT player_id FROM cmd_seats WHERE pod_id = ?').all(podId).map(r => r.player_id);
     let places = {};
     if (Array.isArray(result.order)) result.order.forEach((id, i) => { places[Number(id)] = i + 1; });
@@ -505,6 +689,17 @@ function reportPod(podId, result) {
 
 // Intercambia dos jugadores entre mesas de una ronda sin resultados en esas mesas
 function swapPlayers(roundId, a, b) {
+  const rd = db.prepare('SELECT event_id FROM cmd_rounds WHERE id = ?').get(roundId);
+  if (rd && is2hg(getEvent(rd.event_id))) {
+    const ma = mateId(a), mb = mateId(b);
+    if (ma === b) throw new Error('Son pareja: elige jugadores de parejas distintas');
+    swapOne(roundId, a, b);
+    if (ma && mb) swapOne(roundId, ma, mb);
+    return;
+  }
+  swapOne(roundId, a, b);
+}
+function swapOne(roundId, a, b) {
   const sa = db.prepare(`SELECT s.*, pd.reported FROM cmd_seats s JOIN cmd_pods pd ON pd.id = s.pod_id WHERE pd.round_id = ? AND s.player_id = ?`).get(roundId, a);
   const sb = db.prepare(`SELECT s.*, pd.reported FROM cmd_seats s JOIN cmd_pods pd ON pd.id = s.pod_id WHERE pd.round_id = ? AND s.player_id = ?`).get(roundId, b);
   if (!sa || !sb) throw new Error('Jugador no encontrado en esta ronda');
@@ -529,12 +724,13 @@ function snapshot(eventId) {
   const before = new Map();
   const form = new Map(st.map(p => [p.id, []]));
   const placeOf = (p, x) => x.place || (p.winner_id === x.id ? 1 : null);
+  const two = is2hg(ev);
   const shapePods = rd => podsOfRound(rd.id).map(p => {
     const out = {
-      id: p.id, table: p.table_number, size: p.size, reported: !!p.reported, draw: !!p.is_draw, winner: p.winner_id,
+      id: p.id, table: p.table_number, size: p.size, bye: two && p.size === 2, reported: !!p.reported, draw: !!p.is_draw, winner: p.winner_id,
       proposed: !!p.proposed_at && !p.reported, proposedWinner: p.proposed_winner, proposedDraw: !!p.proposed_draw,
       proposedOrder: p.proposed_places ? JSON.parse(p.proposed_places) : null,
-      players: p.players.map(x => ({ id: x.id, seat: x.seat, name: pubName(x), username: x.username || '', deck: x.deck || '', pts: before.get(x.id) || 0,
+      players: p.players.map(x => ({ id: x.id, seat: x.seat, team: two ? (x.seat <= 2 ? 0 : 1) : null, name: pubName(x), username: x.username || '', deck: x.deck || '', pts: before.get(x.id) || 0,
         place: p.reported && !p.is_draw ? placeOf(p, x) : null, got: p.reported ? pointsFor(ev, p, placeOf(p, x)) : null })),
     };
     for (const x of p.players) {
@@ -556,17 +752,18 @@ function snapshot(eventId) {
   return {
     id: ev.id, kind: 'commander', name: ev.name, status: ev.status, scoring: ev.scoring === 'places' ? 'places' : 'size', scoringText: scoringText(ev),
     pts: { win4: ev.pts_win4 ?? 4, win3: ev.pts_win3 ?? 3, loss: ev.pts_loss ?? 0, draw: ev.draw_points ?? 1, places: placesList(ev) }, startDate: ev.start_date, selfReport: !!ev.self_report, budget: ev.budget_cents, bracketMax: ev.bracket_max || null, legalCheck: !!ev.legal_check, budgetExBasics: true, budgetExCommander: !!ev.budget_ex_commander, deckLocked: deckLocked(ev),
+    format: two ? '2hg' : 'ffa', teams: two ? teamsOf(eventId).teams.map(t => ({ key: t.key, ids: t.ids, name: t.name })) : null,
     round: last ? last.number : 0, roundKind: last ? last.kind : null, roundsPlanned: roundLimit(eventId),
     timerEnd: last && ev.status !== 'finished' ? last.timer_end : null,
     pods: cur ? cur.pods : [],
     pending: cur ? cur.pods.filter(p => !p.reported).length : 0,
     done: cur ? cur.pods.filter(p => p.reported).length : 0,
     rounds: roundsOut,
-    standings: st.map(p => ({
-      id: p.id, rank: p.rank, name: pubName(p), username: p.username || '', points: p.points, record: `${p.wins}-${p.losses}-${p.draws}`,
+    standings: (two ? teamStandings(eventId, st) : st).map(p => ({
+      id: p.id, ids: p.ids || null, rank: p.rank, name: two ? p.name : pubName(p), username: two ? '' : p.username || '', points: p.points, record: `${p.wins}-${p.losses}-${p.draws}`,
       deck: p.deck || '', wins: p.wins, played: p.played, dropped: p.dropped, finalist: !!p.finalist, champion: !!p.champion, form: form.get(p.id) || [],
     })).filter(p => p.played || ev.status === 'setup' || p.form.length),
-    roster: st.map(p => ({ id: p.id, name: pubName(p), username: p.username || '', deck: p.deck || '', value: p.deckValue ?? null, bracket: p.deckBracket ?? null, legal: p.deckLegal ?? null, here: !!p.checkedIn, points: pts.get(p.id) || 0 })).sort((a, b) => a.name.localeCompare(b.name)),
+    roster: st.map(p => ({ id: p.id, mate: two ? mateId(p.id) : null, name: pubName(p), username: p.username || '', deck: p.deck || '', value: p.deckValue ?? null, bracket: p.deckBracket ?? null, legal: p.deckLegal ?? null, here: !!p.checkedIn, points: pts.get(p.id) || 0 })).sort((a, b) => a.name.localeCompare(b.name)),
     players: st.length,
   };
 }
@@ -641,6 +838,8 @@ function deckLocked(ev) {
 }
 
 function setDeck(eventId, playerId, deck) {
+  const clash = deckClashMsg(eventId, playerId, String(deck || '').trim());
+  if (clash) throw new SignupError(clash);
   db.prepare('UPDATE cmd_players SET deck = ? WHERE id = ? AND event_id = ?').run(String(deck || '').trim().slice(0, 160) || null, playerId, eventId);
 }
 
@@ -655,6 +854,7 @@ function duplicateEvent(eventId, withPlayers) {
       .run(ev.name, next, null, ev.rounds_planned, ev.round_minutes, ev.draw_points, ev.three_pods, ev.tiebreak, ev.final_top4,
         ev.price_cents, ev.public, ev.info, ev.self_report, ev.budget_cents, ev.budget_ex_basics, ev.budget_ex_commander, ev.budget_lock,
         ev.scoring, ev.pts_win4, ev.pts_win3, ev.pts_loss, ev.pts_places, ev.bracket_max, ev.legal_check).lastInsertRowid;
+    db.prepare('UPDATE cmd_events SET format = ?, pts_2hg_win = ? WHERE id = ?').run(ev.format || 'ffa', ev.pts_2hg_win ?? 3, id);
     if (withPlayers) {
       db.prepare(`INSERT INTO cmd_players (event_id, name, username, user_key, deck, person_key)
         SELECT ?, name, username, user_key, deck, person_key FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL`).run(id, eventId);
@@ -700,7 +900,7 @@ function entryOf(eventId, acc, personKey) {
   // Apuntado por el staff con la ficha de la cuenta
   return db.prepare('SELECT * FROM cmd_players WHERE event_id = ? AND person_key IS NOT NULL').all(eventId).find(p => resolve(p.person_key) === personKey) || null;
 }
-function signup(eventId, acc, personKey, displayName, nick = null) {
+function signup(eventId, acc, personKey, displayName, nick = null, mateWish = null) {
   const ev = getEvent(eventId);
   if (!ev || !ev.public) throw new SignupError('Evento no encontrado');
   if (!ev.self_signup) throw new SignupError('Este torneo no admite inscripción desde la web: apúntate en la tienda.');
@@ -709,12 +909,16 @@ function signup(eventId, acc, personKey, displayName, nick = null) {
   if (prev && prev.dropped_round == null) return { player: prev, waitlist: !!prev.waitlist, already: true };
   return db.transaction(() => {
     const full = ev.max_players && activeCount(eventId) >= ev.max_players;
+    const wish = is2hg(ev) ? String(mateWish || '').trim().slice(0, 80) || null : null;
+    let id;
     if (prev) {
-      db.prepare("UPDATE cmd_players SET dropped_round = NULL, waitlist = ?, account_id = ?, signed_at = datetime('now') WHERE id = ?").run(full ? 1 : 0, acc.id, prev.id);
-      return { player: db.prepare('SELECT * FROM cmd_players WHERE id = ?').get(prev.id), waitlist: !!full };
+      db.prepare("UPDATE cmd_players SET dropped_round = NULL, waitlist = ?, account_id = ?, signed_at = datetime('now'), mate_wish = COALESCE(?, mate_wish) WHERE id = ?").run(full ? 1 : 0, acc.id, wish, prev.id);
+      id = prev.id;
+    } else {
+      id = db.prepare(`INSERT INTO cmd_players (event_id, name, username, person_key, account_id, waitlist, signed_via, signed_at, paid, mate_wish)
+        VALUES (?, ?, ?, ?, ?, ?, 'web', datetime('now'), 0, ?)`).run(eventId, displayName, nick || null, personKey, acc.id, full ? 1 : 0, wish).lastInsertRowid;
     }
-    const id = db.prepare(`INSERT INTO cmd_players (event_id, name, username, person_key, account_id, waitlist, signed_via, signed_at, paid)
-      VALUES (?, ?, ?, ?, ?, ?, 'web', datetime('now'), 0)`).run(eventId, displayName, nick || null, personKey, acc.id, full ? 1 : 0).lastInsertRowid;
+    if (is2hg(ev)) try { autoMates(eventId); } catch (e) { /* la tienda los junta a mano */ }
     return { player: db.prepare('SELECT * FROM cmd_players WHERE id = ?').get(id), waitlist: !!full };
   })();
 }
@@ -726,6 +930,7 @@ function withdraw(eventId, acc, personKey) {
   if (ev.status !== 'setup') throw new SignupError('El torneo ya ha empezado: avisa al staff si te vas.');
   if (p.paid) throw new SignupError('Ya has pagado la inscripción: habla con la tienda para borrarte.');
   return db.transaction(() => {
+    db.prepare('UPDATE cmd_players SET mate_id = NULL WHERE event_id = ? AND (id = ? OR mate_id = ?)').run(eventId, p.id, p.id);
     const seated = db.prepare('SELECT 1 FROM cmd_seats WHERE player_id = ?').get(p.id);
     if (seated) db.prepare('UPDATE cmd_players SET dropped_round = 0 WHERE id = ?').run(p.id);
     else db.prepare('DELETE FROM cmd_players WHERE id = ?').run(p.id);
@@ -864,5 +1069,6 @@ module.exports = {
   claim, ClaimError, activity, recentActivity, releasePhone, setPhoneLock, clearPlayerData,
   podSizes, recommendedRounds, maxSwissRounds, roundLimit, finishEvent, stopTimers, getEvent, players, rounds, podsOfRound, currentRound, roundComplete, standings,
   proposeResult, clearProposal, confirmProposal, setDeck, setDeckValue, budgetCheck, deckLocked, duplicateEvent, deckMeta,
+  is2hg, teamsOf, teamStandings, setMate, unsetMate, autoMates, mateId, deckClashMsg, sameDeck,
   pubName, pairNextRound, pairFinal, undoLastRound, reportPod, swapPlayers, snapshot, liveEvents, buildPods, rng, shuffle,
 };
