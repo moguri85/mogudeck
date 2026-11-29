@@ -975,7 +975,7 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
   const v = require('../raffle').view(Number(req.params.id));
   if (!v) return res.status(404).send(String(publicPage('No encontrado', html`<p>Sorteo no encontrado.</p>`)));
   const s = settings();
-  res.send(String(html`${head(v.title, s)}<body class="tv rfbody"><div id="rf" data-id="${v.id}" data-staff="${req.user ? '1' : '0'}"></div>
+  res.send(String(html`${head(v.title, s)}<body class="rfbody"><div id="rf" data-id="${v.id}" data-staff="${req.user ? '1' : '0'}"></div>
     <script src="/static/sorteo.js"></script></body></html>`));
 });
 // Pantalla de TV

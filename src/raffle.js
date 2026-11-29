@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS raffle_entries (raffle_id INTEGER NOT NULL REFERENCES
 CREATE TABLE IF NOT EXISTS raffle_draws (id INTEGER PRIMARY KEY, raffle_id INTEGER NOT NULL REFERENCES raffles(id) ON DELETE CASCADE, n INTEGER NOT NULL,
   ekey TEXT NOT NULL, name TEXT NOT NULL, tickets_before INTEGER, wheel TEXT, at INTEGER NOT NULL, by_user TEXT, undone INTEGER NOT NULL DEFAULT 0);
 `);
+require('./db').addColumn('raffles', 'mode', "TEXT DEFAULT 'keep1'"); // keep1: al que le toca se queda con 1 ticket y sigue · remove: sale de la ruleta
 
 // Reglas que dan tickets de más (se activan y desactivan en cada sorteo; para añadir una nueva, basta con ponerla aquí)
 const RULES = {
@@ -81,7 +82,8 @@ function saveConfig(id, body) {
   const rules = {};
   for (const k of Object.keys(RULES)) rules[k] = { on: !!body[`r_${k}`], n: Math.max(0, Math.min(20, Number(body[`n_${k}`]) || 1)) };
   const packs = Math.max(1, Math.min(200, Number(body.packs) || 1));
-  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), id);
+  const mode = body.mode === 'remove' ? 'remove' : 'keep1';
+  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, id);
   if (!started(id)) recalc(id);
 }
 function setTickets(id, ekey, tickets, excluded) {
@@ -108,8 +110,8 @@ function spin(id, by) {
     const wheel = pool.map(e => ({ k: e.ekey, n: e.name, t: e.tickets }));
     db.prepare('INSERT INTO raffle_draws (raffle_id, n, ekey, name, tickets_before, wheel, at, by_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, done.length + 1, win.ekey, win.name, win.tickets, JSON.stringify(wheel), Date.now(), by || null);
-    // Gasta todos sus tickets menos uno: sigue participando con 1
-    db.prepare('UPDATE raffle_entries SET tickets = 1, wins = wins + 1 WHERE raffle_id = ? AND ekey = ?').run(id, win.ekey);
+    // Según el sorteo: gasta todos sus tickets menos uno y sigue con 1, o sale de la ruleta
+    db.prepare('UPDATE raffle_entries SET tickets = ?, wins = wins + 1 WHERE raffle_id = ? AND ekey = ?').run(r.mode === 'remove' ? 0 : 1, id, win.ekey);
     db.prepare("UPDATE raffles SET status = CASE WHEN ? >= packs THEN 'done' ELSE 'running' END WHERE id = ?").run(done.length + 1, id);
     return draws(id).pop();
   })();
@@ -130,7 +132,7 @@ function view(id) {
   const r = get(id); if (!r) return null;
   const s = source(r.ref) || {};
   const es = entries(id), ds = draws(id);
-  return { id: r.id, title: r.title, event: s.name || '', packs: r.packs, prize: r.prize || 'sobre', status: r.status,
+  return { id: r.id, title: r.title, event: s.name || '', packs: r.packs, prize: r.prize || 'sobre', status: r.status, mode: r.mode || 'keep1',
     pool: es.filter(e => !e.excluded && e.tickets > 0).map(e => ({ k: e.ekey, n: e.name, t: e.tickets })),
     draws: ds.map(d => ({ n: d.n, k: d.ekey, name: d.name, before: d.tickets_before, wheel: JSON.parse(d.wheel || '[]'), at: d.at })),
     winners: Object.values(ds.reduce((m, d) => { (m[d.ekey] = m[d.ekey] || { name: d.name, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n) };

@@ -38,13 +38,16 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
       <div class="rf-acts"><a class="jbtn" href="/admin/sorteo/${id}/pantalla" target="_blank">Abrir la ruleta para girar (en la tele) ↗</a>
         ${ds.length < rf.packs ? html`<form method="post" action="/admin/sorteo/${id}/girar" class="inline"><button class="btn">Girar aquí</button></form>` : ''}
         ${ds.length ? html`<form method="post" action="/admin/sorteo/${id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer la última tirada? El ganador recupera sus tickets.')"><button class="btn ghost">Deshacer la última tirada</button></form>` : ''}</div>
-      <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.</p>
+      <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. ${rf.mode === 'remove' ? 'Al que le toca sale de la ruleta.' : 'Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.'}</p>
     </section>
     ${ds.length ? html`<section class="panel"><h2>Premios</h2><ol class="rf-wins">${ds.map(d => html`<li><b>${d.name}</b> <small class="muted">· ${when(d.at)} · tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'}${d.by_user ? ` · giró ${d.by_user}` : ''}</small></li>`)}</ol></section>` : ''}
     <section class="panel"><h2>Configuración</h2>
       <form method="post" action="/admin/sorteo/${id}/config" class="aform rf-cfg">
         <div class="grid2"><label>Sobres a sortear<input name="packs" type="number" min="1" max="200" value="${rf.packs}" required></label>
           <label>Qué se sortea (opcional)<input name="prize" value="${rf.prize || ''}" placeholder="sobre" maxlength="60"></label></div>
+        <fieldset><legend>Al que le toca un ${rf.prize || 'sobre'}…</legend>
+          <label class="check-inline"><input type="radio" name="mode" value="keep1" ${rf.mode !== 'remove' ? 'checked' : ''}> <span><b>Se queda con 1 ticket y sigue</b> (gasta los demás; como en Magic)</span></label>
+          <label class="check-inline"><input type="radio" name="mode" value="remove" ${rf.mode === 'remove' ? 'checked' : ''}> <span><b>Sale de la ruleta</b> (no puede volver a ganar; para otras promos)</span></label></fieldset>
         <fieldset><legend>Tickets: 1 por jugador y además…</legend>
           ${Object.entries(RF.RULES).map(([k, d]) => html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
             <label class="rf-n">+<input type="number" name="n_${k}" min="0" max="20" value="${rules[k].n}"> ${d.help}</label></div>`)}</fieldset>
@@ -83,7 +86,7 @@ r.post('/sorteo/:id(\\d+)/girar', (req, res) => {
 r.get('/sorteo/:id(\\d+)/pantalla', (req, res) => {
   const v = RF.view(Number(req.params.id)); if (!v) return res.redirect('/admin/sorteo');
   const { head } = require('../views/html'), { settings } = require('../db');
-  res.send(String(html`${head(v.title, settings())}<body class="tv rfbody"><div id="rf" data-id="${v.id}" data-staff="1"></div><script src="/static/sorteo.js"></script></body></html>`));
+  res.send(String(html`${head(v.title, settings())}<body class="rfbody"><div id="rf" data-id="${v.id}" data-staff="1"></div><script src="/static/sorteo.js"></script></body></html>`));
 });
 r.post('/sorteo/:id(\\d+)/borrar', (req, res) => { const rf = RF.get(Number(req.params.id)); RF.remove(Number(req.params.id)); const s = rf && RF.source(rf.ref); res.redirect(s && s.href ? s.href : '/admin/sorteo'); });
 
