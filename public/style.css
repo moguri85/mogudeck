@@ -2080,3 +2080,12 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .lf-name .lf-cp { grid-column: 1 / -1; }
 .lf-setup .cpick .cp-card { min-height: 64px; } .lf-setup .cpick .cp-add { min-height: 52px; }
 .lf-name:has(.lf-cp) { grid-template-columns: 1fr; }
+.cp-addin { position: absolute; top: 6px; right: 42px; z-index: 1; border: 0; border-radius: 99px; padding: 6px 12px; min-height: 30px; background: #f47700; color: #141414; font: 700 13px var(--font); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); white-space: nowrap; }
+.cp-addin:hover { background: #ff8a1f; }
+.cp-card.has-add .cp-info { padding-top: 40px; }
+.cpick.compact .cp-addin { top: 50%; transform: translateY(-50%); padding: 4px 10px; min-height: 26px; font-size: 12px; right: 36px; }
+.cpick.compact .cp-card.has-add .cp-info { padding-top: 6px; padding-right: 130px; }
+.cpick.compact .cp-card.has-add { flex-basis: 320px; }
+.cpick.compact .cp-card { align-items: center; }
+.cpick.compact .cp-addin { position: relative; top: auto; right: auto; transform: none; order: 2; margin-right: 36px; flex: none; }
+.cpick.compact .cp-card.has-add .cp-info { padding-right: 8px; flex: 1; order: 1; }

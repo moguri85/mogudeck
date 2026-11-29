@@ -285,7 +285,7 @@
     render();
     return Promise.resolve();
   }
-  const casInfo = () => ({ comboLap: (st && st.combo) || 0, comboSeat: 3, comboLabel: 'Combos de 3 o más cartas', turnWarn: 0 });
+  const casInfo = () => ({ comboLap: (st && st.combo) || 0, comboSeat: st && st.mode === '2hg' ? 2 : 3, comboLabel: 'Combos de 3 o más cartas', turnWarn: 0 });
   function setupCfg() {
     let c = {}; try { c = JSON.parse(store.get('mt_life_casual_cfg') || '{}') || {}; } catch (e) { c = {}; }
     return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa' };
@@ -360,11 +360,11 @@
   const slowT = () => !!(st && st.turn && info.turnWarn && Date.now() + skew - st.turn.at >= info.turnWarn * 60000);
   // Combos de 2 cartas: prohibidos antes de la vuelta que diga el torneo (normalmente la 6)
   // Ejemplo: turno 5 del 3º jugador → en la vuelta 5 el 1º y el 2º aún no, el 3º y siguientes ya sí; desde la vuelta 6, todos
-  const comboRule = () => `${info.comboLabel || 'Combos'}: desde el turno ${info.comboLap}${(info.comboSeat || 1) > 1 ? ` del ${info.comboSeat}º jugador` : ''}`;
+  const comboRule = () => `${info.comboLabel || 'Combos'}: desde el turno ${info.comboLap}${(info.comboSeat || 1) > 1 ? (TWO() ? ` de la ${info.comboSeat}ª pareja` : ` del ${info.comboSeat}º jugador`) : ''}`;
   const comboTag = () => { const c = info.comboLap, k = info.comboSeat || 1; if (!c || !st.turn) return '';
     const l = st.turn.lap || 1, pos = (st.turn.played || [st.turn.pid]).length;
     const ok = l > c || (l === c && pos >= k);
-    return ok ? `<span class="lf-combo ok" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: sí</span>` : `<span class="lf-combo no" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: desde T${c}${k > 1 ? ` del ${k}º` : ''}</span>`; };
+    return ok ? `<span class="lf-combo ok" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: sí</span>` : `<span class="lf-combo no" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: desde T${c}${k > 1 ? (TWO() ? ` de la ${k}ª` : ` del ${k}º`) : ''}</span>`; };
   // Reloj de la ronda del torneo (el que pone la tienda)
   function clockTxt() {
     if (!info.timerEnd) return null;
@@ -620,12 +620,14 @@
     const font = (w, px) => `${w} ${px}px Inter, Roboto, "Segoe UI", Arial, sans-serif`;
     const fit = (txt, w, px, max) => { let s = px; g.font = font(w, s); while (g.measureText(txt).width > max && s > 20) { s -= 2; g.font = font(w, s); } return s; };
     const dy = hasArt ? 0 : -300 + Math.max(0, (6 - order.length) * 40);
-    g.fillStyle = '#fff'; fit(`¡${win.name} gana!`, 800, 92, W - 120); g.fillText(`¡${win.name} gana!`, 60, 560 + dy);
+    const wtxt = TWO() ? `¡${teamLabel(win)} ganan!` : `¡${win.name} gana!`;
+    g.fillStyle = '#fff'; fit(wtxt, 800, 92, W - 120); g.fillText(wtxt, 60, 560 + dy);
     if (win.deck) { g.fillStyle = '#f47700'; fit(win.deck, 600, 40, W - 120); g.fillText(win.deck, 60, 620 + dy); }
     let y = 720 + dy;
     order.forEach((p, i) => {
-      g.fillStyle = i ? '#1c1c1c' : '#2a1600'; g.fillRect(60, y - 52, W - 120, 96);
-      g.fillStyle = i ? '#999' : '#f47700'; g.font = font(800, 44); g.fillText(`${i + 1}º`, 90, y + 12);
+      g.fillStyle = (TWO() ? p.team === win.team : !i) ? '#2a1600' : '#1c1c1c'; g.fillRect(60, y - 52, W - 120, 96);
+      const won = TWO() ? p.team === win.team : !i;
+      g.fillStyle = won ? '#f47700' : '#999'; g.font = font(800, 44); g.fillText(TWO() ? (won ? '1º' : '2º') : `${i + 1}º`, 90, y + 12);
       g.fillStyle = '#fff'; fit(p.name, 700, 40, 520); g.fillText(p.name, 190, y);
       g.fillStyle = '#aaa'; const sub = [p.deck, p.out ? (p.killer ? `eliminado por ${nameOfRaw(p.killer)}` : (HOW[p.how] || 'eliminado')) : `${p.life} vidas`].filter(Boolean).join(' · ');
       fit(sub, 400, 26, W - 260); g.fillText(sub, 190, y + 34);
@@ -677,7 +679,8 @@
   function endView() {
     const alive = st.players.filter(p => !p.out);
     if (st.done) {
-      const ord = st.done.order.map((pid, i) => `${i + 1}º ${nm(pid)}`).join(' · ');
+      const wt = TWO() ? st.players.find(p => p.id === st.done.order[0]) : null;
+      const ord = wt ? `Ganan ${esc(teamLabel(wt))} · pierden ${esc(st.players.filter(p => p.team !== wt.team).map(p => p.name).join(' y '))}` : st.done.order.map((pid, i) => `${i + 1}º ${nm(pid)}`).join(' · ');
       return `<div class="lf-end done"><b>${info.reported || st.done.auto ? 'Resultado anotado ✔' : 'Resultado enviado'}</b><span>${ord}</span>${!info.reported && !st.done.auto ? '<small>Falta que lo confirme la tienda.</small>' : ''}
         ${mine() && !store.get(`mt_vote_${pod.id}`) ? '<button class="jbtn big lf-raf" data-survey>¿Los mazos eran del bracket? (10 s)</button>' : ''}
         <button class="link" data-share>Compartir imagen</button><a href="${B}/commander/${id}">Volver al torneo</a></div>`;

@@ -14,14 +14,14 @@
   // Qué admite el primero (texto del botón del segundo hueco) y cómo se llama su tipo
   function second(pt) {
     if (!pt) return null;
-    if (pt === 'partner') return { add: 'Añadir compañero', tag: 'Compañero (Partner)' };
-    if (pt === 'friends') return { add: 'Añadir compañero', tag: 'Amigos para siempre' };
-    if (pt.startsWith('pt:')) return { add: 'Añadir compañero', tag: `Compañero — ${cap(pt.slice(3))}` };
-    if (pt.startsWith('pw:')) return { add: `Añadir ${cap(pt.slice(3))}`, tag: `Va con ${cap(pt.slice(3))}`, one: true };
-    if (pt === 'choosebg') return { add: 'Añadir trasfondo', tag: 'Elige un trasfondo' };
-    if (pt === 'background') return { add: 'Añadir el comandante', tag: 'Trasfondo' };
-    if (pt === 'doctor') return { add: 'Añadir acompañante', tag: 'Doctor' };
-    if (pt === 'companion') return { add: 'Añadir un Doctor', tag: 'Acompañante del Doctor' };
+    if (pt === 'partner') return { add: 'Añadir compañero', short: 'Compañero', tag: 'Compañero (Partner)' };
+    if (pt === 'friends') return { add: 'Añadir compañero', short: 'Compañero', tag: 'Amigos para siempre' };
+    if (pt.startsWith('pt:')) return { add: 'Añadir compañero', short: 'Compañero', tag: `Compañero — ${cap(pt.slice(3))}` };
+    if (pt.startsWith('pw:')) return { add: `Añadir ${cap(pt.slice(3))}`, short: cap(pt.slice(3)).split(',')[0], tag: `Va con ${cap(pt.slice(3))}`, one: true };
+    if (pt === 'choosebg') return { add: 'Añadir trasfondo', short: 'Trasfondo', tag: 'Elige un trasfondo' };
+    if (pt === 'background') return { add: 'Añadir el comandante', short: 'Comandante', tag: 'Trasfondo' };
+    if (pt === 'doctor') return { add: 'Añadir acompañante', short: 'Acompañante', tag: 'Doctor' };
+    if (pt === 'companion') return { add: 'Añadir un Doctor', short: 'Doctor', tag: 'Acompañante del Doctor' };
     return null;
   }
   const cache = new Map();
@@ -48,7 +48,8 @@
       hid.dispatchEvent(new Event('change', { bubbles: true }));
       if (el.hasAttribute('data-auto')) { const f = el.closest('form'); if (f) (f.requestSubmit ? f.requestSubmit() : f.submit()); }
     }
-    const tile = (p, k) => `<div class="cp-card ${p.art ? 'art' : ''}" ${p.art ? `style="--art:${cssUrl(p.art)}"` : ''}>
+    const tile = (p, k, add) => `<div class="cp-card ${p.art ? 'art' : ''} ${add ? 'has-add' : ''}" ${p.art ? `style="--art:${cssUrl(p.art)}"` : ''}>
+        ${add ? `<button type="button" class="cp-addin" data-add title="${esc(add.add)}">+ ${esc(add.short)}</button>` : ''}
         <div class="cp-info"><b>${esc(p.name)}</b><span class="cp-meta">${p.loading ? '' : pips(p.ci)}${second(p.pt) ? `<small>${esc(second(p.pt).tag)}</small>` : p.unknown ? '<small>escrito a mano</small>' : ''}</span></div>
         <button type="button" class="cp-x" data-x="${k}" aria-label="Quitar ${esc(p.name)}">×</button></div>`;
     const row = (it, i) => `<li role="option" data-i="${i}" class="${i === sel ? 'on' : ''}" aria-selected="${i === sel}">
@@ -57,11 +58,10 @@
     function render() {
       const first = picks[0], adm = first && !first.loading ? second(first.pt) : null;
       let h = '';
-      if (first) h += tile(first, 0);
+      if (first) h += tile(first, 0, !picks[1] && open !== 1 && adm ? adm : null);
       if (open === 0 && !first) h += search('Busca tu comandante…');
       if (first && picks[1]) h += `<span class="cp-plus" aria-hidden="true">+</span>${tile(picks[1], 1)}`;
       else if (first && open === 1) h += `<span class="cp-plus" aria-hidden="true">+</span>${search(adm ? adm.add.replace('Añadir', 'Busca') + '…' : 'Busca el segundo comandante…')}`;
-      else if (first && adm) h += `<button type="button" class="cp-add" data-add>+ ${esc(adm.add)}</button>`;
       else if (first && first.unknown) h += '<button type="button" class="cp-add ghost" data-add>+ Segundo comandante</button>';
       el.innerHTML = h; el.appendChild(hid); hid.value = value();
       const inp = el.querySelector('.cp-q');

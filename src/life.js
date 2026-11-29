@@ -82,7 +82,7 @@ function load(eventId, podId, create = true) {
 }
 function view(eventId, podId) {
   const x = load(eventId, podId);
-  return { version: x.version, state: x.state, reported: !!x.pod.reported, proposed: !!x.pod.proposed_at, table: x.pod.table_number, round: x.pod.rnum, auto: !!x.ev.life_auto, now: Date.now(), timerEnd: x.pod.timer_end, comboLap: x.ev.combo_lap ?? 5, comboSeat: x.ev.combo_seat || 1, comboLabel: x.ev.combo_label || 'Combos de 3 o más cartas', turnWarn: x.ev.turn_warn ?? 5,
+  return { version: x.version, state: x.state, reported: !!x.pod.reported, proposed: !!x.pod.proposed_at, table: x.pod.table_number, round: x.pod.rnum, auto: !!x.ev.life_auto, now: Date.now(), timerEnd: x.pod.timer_end, comboLap: x.ev.combo_lap ?? 5, comboSeat: x.state && x.state.mode === '2hg' ? Math.min(x.ev.combo_seat || 2, 2) : x.ev.combo_seat || 1, comboLabel: x.ev.combo_label || 'Combos de 3 o más cartas', turnWarn: x.ev.turn_warn ?? 5,
     extraTurns: x.ev.extra_turns ?? 5, timeMode: x.ev.time_mode || 'lap', judge: judgeOpen(podId), canUndo: !!undoable(podId), canRedo: !!redoable(podId) };
 }
 // Deshacer / rehacer: los cambios de vidas, veneno y comandante desde el último «pasar turno», y ese «pasar turno» (uno solo; más atrás no)
@@ -389,7 +389,7 @@ function finish(eventId, podId, byId, winnerId) {
     state.done = { winner: winner.id, order, at: Date.now(), auto: !!ev.life_auto };
     const wname = two(state) ? [winner, ...mates(state, winner)].map(q => q.name).join(' y ') : winner.name;
     state.log.unshift({ at: Date.now(), by: byId, txt: `${wname} ${two(state) ? 'ganan' : 'gana'} la mesa` });
-    note(podId, byId, 'finish', winner.id, `${wname} ${two(state) ? 'ganan' : 'gana'} la mesa · ${order.map((id, i) => `${i + 1}º ${state.players.find(p => p.id === id).name}`).join(', ')}`);
+    note(podId, byId, 'finish', winner.id, two(state) ? `${wname} ganan la mesa · pierden ${out.map(p => p.name).join(' y ')}` : `${wname} gana la mesa · ${order.map((id, i) => `${i + 1}º ${state.players.find(p => p.id === id).name}`).join(', ')}`);
     db.prepare("UPDATE cmd_life SET state = ?, version = version + 1, updated_at = datetime('now') WHERE pod_id = ?").run(JSON.stringify(state), podId);
     const v = view(eventId, podId);
     setImmediate(() => bus.emit('change', podId, v.version));

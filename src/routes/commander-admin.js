@@ -129,12 +129,14 @@ function eventForm(ev, action) {
     </fieldset>
     <label class="check-inline"><input type="checkbox" name="public" value="1" ${ev.public ?? 1 ? 'checked' : ''}> Visible en la web pública y la TV</label>
     <label class="check-inline"><input type="checkbox" name="self_report" value="1" ${ev.self_report ?? 1 ? 'checked' : ''}> Los jugadores pueden reportar el resultado desde el móvil (la tienda lo confirma)</label>
-    <fieldset class="full"><legend>Emparejamientos</legend>
+    <p class="full small muted hg-only">Emparejamientos en Dos Cabezas: ronda 1 al azar entre parejas; después, por puntos y sin repetir pareja rival. Con número impar, descansa la que va peor sin descanso todavía.</p>
+    <fieldset class="full ffa-only"><legend>Emparejamientos</legend>
       <label class="check-inline"><input type="checkbox" name="avoid_regulars" value="1" ${ev.avoid_regulars ?? 1 ? 'checked' : ''}> Ronda 1: evitar juntar a los que ya coincidieron en torneos anteriores</label>
       <label class="check-inline"><input type="checkbox" name="balance_bracket" value="1" ${ev.balance_bracket ?? 1 ? 'checked' : ''}> Ronda 1: equilibrar las mesas por bracket del mazo (con los mazos analizados). Las demás rondas son suizo puro</label>
     </fieldset>
     <fieldset class="full"><legend>Contador de vidas</legend>
-      <p class="small muted">Los jugadores abren el contador desde su mesa en el móvil: llevan vidas, daño de comandante y veneno, y al eliminar a alguien anotan quién lo ha hecho. Al quedar uno, envía el resultado con los puestos.</p>
+      <p class="small muted ffa-only">Los jugadores abren el contador desde su mesa en el móvil: llevan vidas, daño de comandante y veneno, y al eliminar a alguien anotan quién lo ha hecho. Al quedar uno, envía el resultado con los puestos.</p>
+      <p class="small muted hg-only">Los jugadores abren el contador desde su mesa en el móvil. Cada pareja lleva sus vidas juntas y el turno es de la pareja. Al quedar una pareja en pie, envía qué pareja ha ganado (gana o pierde, no hay más puestos).</p>
       <p class="small muted hg-only">En Dos Cabezas: 60 vidas por pareja, veneno compartido (60 elimina) y 30 de daño de comandante a un jugador elimina a su pareja.</p>
       <label class="ffa-only">Vidas iniciales<select name="life_start">${[40, 30, 25, 20].map(n => html`<option value="${n}" ${(ev.life_start || 40) === n ? 'selected' : ''}>${n}</option>`)}</select></label>
       <label class="check-inline"><input type="checkbox" name="life_auto" value="1" ${ev.life_auto ? 'checked' : ''}> Los resultados del contador se anotan solos, sin confirmarlos la tienda</label>
@@ -143,8 +145,10 @@ function eventForm(ev, action) {
       <label>Avisar de un turno largo<select name="turn_warn">${[[5, 'A los 5 minutos'], [3, 'A los 3 minutos'], [4, 'A los 4 minutos'], [6, 'A los 6 minutos'], [8, 'A los 8 minutos'], [10, 'A los 10 minutos'], [0, 'No avisar']].map(([n, t]) => html`<option value="${n}" ${(ev.turn_warn ?? 5) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
       <label>Qué combos se limitan (lo que verán en el contador)<input name="combo_label" maxlength="60" value="${ev.combo_label || 'Combos de 3 o más cartas'}"></label>
       <label>Permitidos desde el turno<select name="combo_lap">${[[5, 'Turno 5'], [3, 'Turno 3'], [4, 'Turno 4'], [6, 'Turno 6'], [7, 'Turno 7'], [8, 'Turno 8'], [0, 'Sin límite']].map(([n, t]) => html`<option value="${n}" ${(ev.combo_lap ?? 5) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
-      <label>…del jugador<select name="combo_seat">${[[3, '3º en jugar'], [1, '1º en jugar'], [2, '2º en jugar'], [4, '4º en jugar']].map(([n, t]) => html`<option value="${n}" ${(ev.combo_seat || (ev.id ? 1 : 3)) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
-      <small class="muted full">Ejemplo: turno 5 del 3º jugador. En la vuelta 5, el 1º y el 2º aún no pueden y el 3º y el 4º ya sí; desde la vuelta 6, todos.</small>
+      <label class="hg-only">…de la pareja<select name="combo_seat_2hg">${[[2, '2ª pareja en jugar'], [1, '1ª pareja en jugar']].map(([n, t]) => html`<option value="${n}" ${(ev.format === '2hg' ? ev.combo_seat || 2 : 2) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
+      <label class="ffa-only">…del jugador<select name="combo_seat">${[[3, '3º en jugar'], [1, '1º en jugar'], [2, '2º en jugar'], [4, '4º en jugar']].map(([n, t]) => html`<option value="${n}" ${(ev.combo_seat || (ev.id ? 1 : 3)) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
+      <small class="muted full hg-only">Ejemplo: turno 5 de la 2ª pareja. En la vuelta 5, la pareja que empezó aún no puede y la segunda ya sí; desde la vuelta 6, las dos.</small>
+      <small class="muted full ffa-only">Ejemplo: turno 5 del 3º jugador. En la vuelta 5, el 1º y el 2º aún no pueden y el 3º y el 4º ya sí; desde la vuelta 6, todos.</small>
     </fieldset>
     <label class="full">Información para la página pública (premios, reglas, horario…)<textarea name="info" rows="6" class="rich">${ev.info || ''}</textarea></label>
     ${ev.id ? require('../views/html').calTextButton(`c:${ev.id}`) : ''}
@@ -174,7 +178,7 @@ function saveLife(id, b) {
   db.prepare('UPDATE cmd_events SET avoid_regulars = ?, balance_bracket = ? WHERE id = ?').run(b.avoid_regulars ? 1 : 0, b.balance_bracket ? 1 : 0, id);
   db.prepare('UPDATE cmd_events SET extra_turns = ? WHERE id = ?').run(b.extra_turns == null ? 5 : Math.min(Math.max(Number(b.extra_turns) || 0, 0), 10), id);
   db.prepare('UPDATE cmd_events SET time_mode = ? WHERE id = ?').run(b.time_mode === 'extra' ? 'extra' : 'lap', id);
-  db.prepare('UPDATE cmd_events SET combo_seat = ?, combo_label = ? WHERE id = ?').run(Math.min(Math.max(Number(b.combo_seat) || 1, 1), 6), String(b.combo_label || '').trim().slice(0, 60) || null, id);
+  db.prepare('UPDATE cmd_events SET combo_seat = ?, combo_label = ? WHERE id = ?').run(b.format === '2hg' ? (Number(b.combo_seat_2hg) === 1 ? 1 : 2) : Math.min(Math.max(Number(b.combo_seat) || 1, 1), 6), String(b.combo_label || '').trim().slice(0, 60) || null, id);
   db.prepare('UPDATE cmd_events SET life_auto = ?, life_start = ?, combo_lap = ?, turn_warn = ? WHERE id = ?').run(b.life_auto ? 1 : 0, [20, 25, 30, 40].includes(Number(b.life_start)) ? Number(b.life_start) : 40, b.combo_lap == null ? 5 : Math.min(Math.max(Number(b.combo_lap) || 0, 0), 20), b.turn_warn == null ? 5 : Math.min(Math.max(Number(b.turn_warn) || 0, 0), 30), id);
 }
 const ptsN = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Math.min(Math.max(Math.round(Number(v)), 0), 20));
