@@ -7,6 +7,7 @@
   const id = S.id;
   let me = null, pod = null, st = null, ver = 0, info = {}, busy = 0, err = '';
   let rot = store.get('mt_life_rot') !== '0';
+  let signs = store.get('mt_life_signs') !== '0'; // ver los signos − y + (tocar a cada lado sigue funcionando)
   let turnPref = store.get('mt_life_turn') !== '0'; // apaisado aunque el móvil esté en vertical
   const dismissed = new Set();
   const bubbles = {};
@@ -14,7 +15,7 @@
   let arts = {}; // pid → { name, def, all? }
   let arrange = false, pick = null, turnSheet = false, skew = 0, installEv = null;
   let tip10 = store.get('mt_life_tip5') !== '1';
-  // Versión de pruebas (/vidas-beta): efectos con origen y destino arrastrando (⚔) y resumen de la partida
+  // Versión de pruebas (/vidas-beta): efectos con origen y destino arrastrando y resumen de la partida
   const BETA = !!window.__LIFE_BETA && !!window.LifeFx;
   let fx = null, summary = false, pendingFx = null;
   // Sitio de cada jugador en ESTE aparato (cada uno en su esquina) y giro de cada panel
@@ -490,7 +491,7 @@
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
-        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}${BETA && mine() && !p.out && !st.done && !arrange ? `<button class="lf-atk" data-atk="${p.id}" aria-label="Daño o efecto de ${esc(p.name)}: arrastra hasta otro jugador o toca" title="Toca para apuntar daño o un efecto. También puedes arrastrar desde cualquier parte del panel hasta otro jugador">⚔</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
+        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
@@ -739,6 +740,7 @@
 
   function render() {
     if (drag && drag.moved) { drag.pending = true; return; } // a mitad de arrastrar no se repinta (se perdería la flecha)
+    root.classList.toggle('lf-nosigns', !signs);
     // Si se está escribiendo en un campo, se conserva al repintar (llegan cambios en directo mientras tanto)
     const ae = document.activeElement;
     if (ae && ae.name && root.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
@@ -1061,7 +1063,7 @@
       ${st.rating ? `<p class="small">Valoración: ${'★'.repeat(st.rating.fun || 0)}${st.rating.card ? ` · carta de la partida: ${esc(st.rating.card)}` : ''}${st.rating.comment ? ` · «${esc(st.rating.comment)}»` : ''}</p>` : ''}
       ${anyD ? `<h3>Quién hizo daño a quién</h3><div class="lf-tsw"><table class="lf-ts lf-mx"><thead><tr><th>De ↓ a →</th>${ps.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
         ${ps.map(f => `<tr><td>${esc(f.name)}</td>${ps.map(t => `<td>${f.id === t.id ? '·' : (D[f.id] || {})[t.id] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-    : '<p class="small">El daño hecho y recibido sale de lo que se apunta con ⚔ (arrastrando de un jugador a otro).</p>'}
+    : '<p class="small">El daño hecho y recibido sale de lo que se apunta arrastrando de un jugador a otro.</p>'}
       <div class="lf-turns lf-sumacts"><button data-sumimg>Compartir imagen</button><button data-export="csv">Descargar CSV</button><button data-export="json">Descargar JSON</button></div>
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
   }
@@ -1082,7 +1084,7 @@
         <i class="lf-live" title="En directo"></i>
         ${arrange ? '<button data-arr-reset>Como al principio</button><button data-arr-done class="hot">Listo</button>'
         : `${canPlay ? (st.turn ? '<button data-pass class="go">Pasar turno</button>' : '<button data-turns>Turnos</button>') : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button>${CAS ? '<button data-reset>Reiniciar</button>' : ''}<button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
-      ${menu ? `<div class="lf-menu">${BETA ? `<button data-summary>Resumen de la partida</button>${canPlay ? `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button><button data-endsheet>Terminar la partida…</button>` : ''}` : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
+      ${menu ? `<div class="lf-menu">${BETA ? `<button data-summary>Resumen de la partida</button>${canPlay ? `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button><button data-endsheet>Terminar la partida…</button>` : ''}` : ''}<button data-arrange>Colocar jugadores</button><button data-exsheet>Contadores extra</button><button data-dice>Dados y moneda</button>${canPlay ? `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>` : ''}<button data-turn>${turnPref ? 'Usar en vertical' : 'Usar apaisado'}</button>${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<button data-signs>${signs ? 'Ocultar − y +' : 'Mostrar − y +'}</button><button data-rot>${rot ? 'No girar los de enfrente' : 'Girar los de enfrente'}</button>
         ${canPlay && !st.sudden ? '<button data-sudden="1" class="hot">Muerte súbita</button>' : ''}${mine() && !st.done && !CAS ? '<button data-reset class="danger">Reiniciar contador</button>' : ''}${st.done && mine() && !info.reported ? '<button data-reopen>Reabrir la mesa</button>' : ''}
         ${installEv ? '<button data-install>Instalar como app</button>' : ''}${CAS ? `<button data-new>Cambiar jugadores</button>${room ? '<button data-roomsh>Compartir partida (código)</button>' : '<button data-share-room>Compartir con otros móviles</button>'}` : '<button data-whoami>Cambiar quién soy</button>'}
         <p class="small">Para que la pantalla no se apague y se vea a pantalla completa, instálalo: ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'botón Compartir › «Añadir a pantalla de inicio» (no funciona en modo privado)' : 'menú del navegador › «Añadir a pantalla de inicio»'}.</p></div>` : ''}
@@ -1133,6 +1135,7 @@
     const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
     on('[data-me]', b => { const p = S.roster.find(x => x.id === Number(b.dataset.me)); me = p; store.set('mt_me_user', p.username || p.name); err = ''; render(); });
     on('[data-menu]', () => { menu = !menu; render(); });
+    on('[data-signs]', () => { signs = !signs; store.set('mt_life_signs', signs ? '1' : '0'); menu = false; render(); });
     on('[data-rot]', () => { rot = !rot; store.set('mt_life_rot', rot ? '1' : '0'); menu = false; render(); });
     on('[data-turn]', () => { turnPref = !turnPref; store.set('mt_life_turn', turnPref ? '1' : '0'); menu = false; render(); });
     on('[data-full]', async () => {
@@ -1200,7 +1203,6 @@
     on('[data-close-art]', () => { artSheet = null; cmdMsg = null; render(); });
     on('[data-hist]', () => { hist = []; render(); loadHist(); });
     if (BETA) {
-      on('[data-atk]', b => openFx(Number(b.dataset.atk), null));
       on('[data-fxset]', b => {
         const k = b.dataset.fxset, v = b.dataset.v;
         if (k === 'to' && fx.multi && v !== 'opps' && v !== 'all') {

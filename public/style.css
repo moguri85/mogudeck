@@ -2090,8 +2090,6 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .cpick.compact .cp-addin { position: relative; top: auto; right: auto; transform: none; order: 2; margin-right: 36px; flex: none; }
 .cpick.compact .cp-card.has-add .cp-info { padding-right: 8px; flex: 1; order: 1; }
 /* Contador (versión de pruebas): ⚔ para arrastrar daño, hoja de efectos y resumen */
-.lf-atk { touch-action: none; cursor: grab; font-size: 16px !important; min-width: 42px; background: #141414 !important; color: #f47700 !important; border: 2px solid #f47700 !important; }
-.lf-atk:active { cursor: grabbing; }
 .lf-arrowsvg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; overflow: visible; }
 .lf-arrowsvg path.f { animation: lfflow .6s linear infinite; }
 .lf-arrowsvg circle.s { animation: lfpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -2155,3 +2153,4 @@ form.sending { opacity: .7; cursor: progress; } form.sending button { cursor: pr
 .lf-tsw .lf-ts th { white-space: normal; line-height: 1.15; vertical-align: bottom; padding: 0 0 4px 10px; }
 .lf-tsw .lf-ts td { padding-left: 10px; white-space: nowrap; }
 .lf-tsw .lf-ts td:first-child, .lf-tsw .lf-ts th:first-child { padding-left: 0; position: sticky; left: 0; background: #fff; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+.lf-nosigns .lz span { visibility: hidden; }
