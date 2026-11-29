@@ -463,6 +463,36 @@ async function cardCheck(q, onlyCmd = false) {
   } catch (e) { /* sin red */ }
   return loc;
 }
+// ---------- Buscador visual de comandantes (y su compañero) ----------
+// Con quién puede ir cada tipo de compañero: el filtro del segundo hueco
+function partnerFilter(pt) {
+  if (!pt) return null;
+  if (pt === 'partner' || pt === 'friends' || pt.startsWith('pt:')) return { sql: 'pt = ?', args: [pt] };
+  if (pt.startsWith('pw:')) return { sql: 'key = ?', args: [pt.slice(3)] };
+  if (pt === 'choosebg') return { sql: "pt = 'background'", args: [] };
+  if (pt === 'background') return { sql: "pt = 'choosebg'", args: [] };
+  if (pt === 'doctor') return { sql: "pt = 'companion'", args: [] };
+  if (pt === 'companion') return { sql: "pt = 'doctor'", args: [] };
+  return null;
+}
+const cmdRow = r => ({ name: r.name, ci: r.ci || '', pt: r.pt || '', art: r.art || null, img: r.img || null });
+function cmdSearch(q, pt, limit = 10) {
+  const k = String(q || '').trim().toLowerCase().replace(/[%_]/g, '');
+  const f = partnerFilter(pt);
+  if (pt && !f) return [];
+  if (!f && k.length < 2) return [];
+  const w = [f ? f.sql : 'cmd = 1'], a = [...(f ? f.args : [])];
+  if (k) { w.push('key LIKE ?'); a.push('%' + k + '%'); }
+  try {
+    return db.prepare(`SELECT name, MAX(ci) ci, MAX(pt) pt, MAX(art) art, MAX(img) img FROM card_prices WHERE ${w.join(' AND ')}
+      GROUP BY name ORDER BY MAX(key LIKE ?) DESC, length(name) LIMIT ?`).all(...a, k + '%', limit).map(cmdRow);
+  } catch (e) { return []; }
+}
+function cmdInfo(names) {
+  const P = require('./pricedb');
+  return names.map(n => { const r = P.lookup(n); return r ? { name: r.name, ci: r.ci || '', pt: r.pt || '', art: r.art || null, img: r.img || null } : { name: n, ci: '', pt: '', art: null, img: null, unknown: true }; });
+}
+
 // Ilustración que ha salido de una búsqueda nuestra (para no aceptar cualquier enlace)
 const knownArt = url => [...artCache.values()].some(c => c.list.some(a => a.url === url));
 const artName = (deck, fuzzy) => { const c = artCache.get((fuzzy ? '~' : '') + (cmdName(deck) || '').toLowerCase()); return (c && c.name) || cmdName(deck); };
@@ -546,4 +576,4 @@ function turnStats(eventId) {
 }
 const killsOf = podId => db.prepare('SELECT * FROM cmd_kills WHERE pod_id = ? ORDER BY ord').all(podId);
 
-module.exports = { vote, bracketVotes, EXK, HOLD, callJudge, resolveJudge, judgeCalls, judgeOpen, cardCheck, knownArt, artName, mmss, slowTurns, turnStats, history, bus, arts, cmdName, LifeError, HOW, view, apply, finish, summary, killsByPod, killsOf, dead, guess };
+module.exports = { cmdSearch, cmdInfo, vote, bracketVotes, EXK, HOLD, callJudge, resolveJudge, judgeCalls, judgeOpen, cardCheck, knownArt, artName, mmss, slowTurns, turnStats, history, bus, arts, cmdName, LifeError, HOW, view, apply, finish, summary, killsByPod, killsOf, dead, guess };

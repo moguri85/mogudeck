@@ -110,10 +110,9 @@
             return `<span class="chip ${ob ? 'loss' : b != null ? 'win' : ''} sm">Bracket ${b != null ? (b === 2 ? '1-2' : b) : '?'}${snap.bracketMax ? ` (máx. ${snap.bracketMax === 2 ? '1-2' : snap.bracketMax})` : ''}</span>`; })()}
           ${snap.deckLocked ? '<span class="small muted">Mazo cerrado: el torneo ya empezó</span>' : `<a class="jbtn${v != null ? '-outline' : ''}" href="${B}/valor-mazo?evento=${id}">${v != null ? 'Cambiar mazo' : 'Validar mi mazo'}</a>`}</div>`;
       })() : ''}
-      ${snap.status !== 'finished' ? (() => { const [c1, c2] = String((snap.roster.find(p => p.id === me.id) || {}).deck || '').split(/\s+\+\s+/);
-        return `<div class="deckrow"><label for="deck-in">Tu comandante</label><input id="deck-in" value="${esc(c1 || '')}" placeholder="p. ej. Atraxa, Praetors' Voice" maxlength="80" data-cmd-ac autocomplete="off">
-        <label for="deck-in2" class="small">Compañero (solo si juegas con dos comandantes)</label><input id="deck-in2" value="${esc(c2 || '')}" placeholder="p. ej. Haldan, Avid Arcanist" maxlength="80" data-cmd-ac autocomplete="off">
-        <button class="jbtn-outline" id="deck-ok">Guardar</button><span id="deck-msg" class="small muted"></span></div>`; })() : ''}
+      ${snap.status !== 'finished' ? (() => { const dk = String((snap.roster.find(p => p.id === me.id) || {}).deck || '');
+        return `<div class="deckrow cmdrow"><span class="cmdlbl">Tu comandante</span><div data-cmd-pick data-name="deck" data-value="${esc(dk)}"></div>
+        <span id="deck-msg" class="small muted" role="status"></span></div>`; })() : ''}
       ${snap.status === 'running' ? '</details>' : ''}
       ${st && st.form.length ? `<div class="me-stats"><span><b>${st.rank}º</b> puesto</span><span><b>${st.points}</b> pts</span><span><b>${st.wins}</b> victorias</span>${formDots(st.form, f => `R${f.r} ${formChip(f)}`)}</div>` : ''}
     </section>`;
@@ -273,12 +272,17 @@
       catch (e) { b.disabled = false; if (msg) msg.textContent = e.message; }
     });
     const pb = document.getElementById('push-btn'); if (pb) pb.onclick = pushToggle;
-    const dk = document.getElementById('deck-ok');
-    if (dk) dk.onclick = async () => {
-      const m = document.getElementById('deck-msg');
-      try { await post(`/commander/${id}/mazo`, { by: state.me.id, deck: [document.getElementById('deck-in').value, (document.getElementById('deck-in2') || {}).value].map(x => (x || '').trim()).filter(Boolean).join(' + ') }); m.textContent = 'Guardado ✔'; await refresh(); }
-      catch (e) { m.textContent = e.message; }
-    };
+    // Comandante: se guarda al elegirlo (sin botón)
+    if (window.CmdPick) window.CmdPick.scan(root);
+    const pk = root.querySelector('[data-cmd-pick]');
+    if (pk) pk.addEventListener('cmdchange', async e => {
+      const m = document.getElementById('deck-msg'), deck = e.detail.value;
+      const rp = snap.roster.find(p => p.id === state.me.id); if (rp) rp.deck = deck;
+      m.textContent = 'Guardando…';
+      const say = t => { const x = document.getElementById('deck-msg'); if (x) x.textContent = t; };
+      try { await post(`/commander/${id}/mazo`, { by: state.me.id, deck }); await refresh(); say(deck ? 'Guardado ✔' : 'Quitado'); }
+      catch (err) { await refresh(); say(err.message); }
+    });
     const ch = document.getElementById('me-change'); if (ch) ch.onclick = () => { state.me = null; state.noAuto = true; store.set('mt_me_user', null); render(); };
     window.UI.bindWho(snap.roster, p => { state.me = p; store.set('mt_me_user', p.username || p.name); render(); });
   }
@@ -290,7 +294,7 @@
       snap = await r.json();
       window.UI.markOk();
       state.me = state.me ? (snap.roster.find(p => p.id === state.me.id) || resolveMe()) : resolveMe();
-      if (force || !document.activeElement || !['flt', 'who-in', 'deck-in', 'deck-in2'].includes(document.activeElement.id)) render();
+      if (force || !document.activeElement || !(['flt', 'who-in'].includes(document.activeElement.id) || document.activeElement.closest('.cpick'))) render();
     } catch (e) { window.UI.markFail(); }
   }
 

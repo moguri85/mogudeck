@@ -699,7 +699,7 @@ r.get('/commander/:id', (req, res) => {
     ${ev.info && ev.status === 'running' ? html`<section class="infobox after"><h2>Información</h2>${infoHtml(`c:${ev.id}`, ev.info)}</section>` : ''}
     ${(ev.budget_cents || ev.bracket_max || ev.legal_check) && ev.status !== 'setup' ? budgetBox(ev) : ''}
     <script>window.__CSNAP = ${json(snap)};</script>
-    <script src="/static/ui.js"></script><script src="/static/commander.js"></script><script src="/static/cmdac.js"></script>`)));
+    <script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/commander.js"></script><script src="/static/cmdac.js"></script>`)));
 });
 
 // Check-in del jugador al llegar (QR impreso en la tienda, con código secreto)
@@ -800,14 +800,14 @@ r.get('/commander/:id/vidas', (req, res) => {
   res.send(String(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Vidas">'))}<body class="lifep">
     <div id="life" data-id="${ev.id}"></div>
     <script>window.__LSNAP = ${json({ id: ev.id, name: ev.name, status: ev.status, round: snap.round, pods: snap.pods.map(p => ({ id: p.id, table: p.table, reported: p.reported, players: p.players.map(x => ({ id: x.id, name: x.name, deck: x.deck, seat: x.seat })) })), roster: snap.roster.map(x => ({ id: x.id, name: x.name, username: x.username, pkey: x.pkey })), pod: Number(req.query.mesa) || null })};</script>
-    <script src="/static/ui.js"></script><script src="/static/life.js"></script></body></html>`));
+    <script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
 });
 // Contador de vidas casual: sin torneo ni resultados, todo se guarda en el propio aparato
 r.get('/vidas', (req, res) => {
   res.send(String(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Vidas">'))}<body class="lifep">
     <div id="life"></div>
     <script>window.__LSNAP = ${json({ casual: true, league: feature('casual_league') })}; window.__STORE = ${json(settings().store_name || '')};</script>
-    <script src="/static/ui.js"></script><script src="/static/life.js"></script></body></html>`));
+    <script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
 });
 r.get('/vidas.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({ name: 'Contador de vidas', short_name: 'Vidas', start_url: 'vidas', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0d0d0d', theme_color: '#0d0d0d',
@@ -819,6 +819,13 @@ r.get('/vidas/carta.json', async (req, res) => {
   const q = String(req.query.q || '').slice(0, 120).trim();
   if (q.length < 2) return res.json({ name: null, sug: [] });
   res.set('Cache-Control', 'no-store').json(await L.cardCheck(q, req.query.cmd === '1'));
+});
+// Buscador visual de comandantes: ?q= (texto), ?pt= (tipo de compañero del primero: solo los que encajan) o ?n=A|B (datos de los ya elegidos)
+r.get('/vidas/comandantes.json', (req, res) => {
+  if (lifeSlow(req)) return res.status(429).json({ error: 'Demasiadas peticiones' });
+  res.set('Cache-Control', 'no-store');
+  if (req.query.n) return res.json({ items: L.cmdInfo(String(req.query.n).slice(0, 200).split('|').map(x => x.trim()).filter(Boolean).slice(0, 2)) });
+  res.json({ items: L.cmdSearch(String(req.query.q || '').slice(0, 80), String(req.query.pt || '').slice(0, 80) || null) });
 });
 r.get('/vidas/artes.json', async (req, res) => {
   if (lifeSlow(req)) return res.status(429).json({ error: 'Demasiadas peticiones' });

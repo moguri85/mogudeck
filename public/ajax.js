@@ -38,7 +38,11 @@
       morphStyle: 'outerHTML', ignoreActiveValue: true,
       callbacks: {
         // Lo que estás escribiendo en otro formulario no se pisa
-        beforeNodeMorphed: (o) => !(o.nodeType === 1 && /^(INPUT|TEXTAREA|SELECT)$/.test(o.tagName) && !(form && form.contains(o)) && dirty(o)),
+        beforeNodeMorphed: (o, n) => {
+          // El selector de comandante se pinta en el navegador: si su valor no ha cambiado se deja tal cual; si ha cambiado, se vuelve a montar
+          if (o.nodeType === 1 && o.hasAttribute('data-cmd-pick')) { if (o.dataset.value === (n.getAttribute && n.getAttribute('data-value'))) return false; o.__cp = false; return true; }
+          return !(o.nodeType === 1 && /^(INPUT|TEXTAREA|SELECT)$/.test(o.tagName) && !(form && form.contains(o)) && dirty(o));
+        },
         // Lo que has abierto o cerrado (menús, plegables) se queda como está
         beforeAttributeUpdated: (name, el) => !(name === 'open' && el.tagName === 'DETAILS'),
         beforeNodeRemoved: n => !(n.nodeType === 1 && n.hasAttribute && n.hasAttribute('data-keep')),

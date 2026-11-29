@@ -184,6 +184,7 @@ ${body}
 <script src="/static/app.js"></script>
 <script src="/static/rich.js"></script>
 <script src="/static/cmdac.js"></script>
+<script src="/static/cmdpick.js"></script>
 <script src="/static/idiomorph.min.js"></script>
 <script src="/static/ajax.js"></script>
 </body></html>`;

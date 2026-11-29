@@ -301,10 +301,8 @@
         <fieldset class="lf-seg lf-ffa"><legend>Vidas</legend>${[20, 30, 40].map(n => `<label><input type="radio" name="start" value="${n}" ${c.start === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
         <div class="lf-names">${[0, 1, 2, 3, 4, 5].map(i => `<div class="lf-name" data-i="${i}" ${i >= c.n ? 'hidden' : ''}>
           <span class="lf-team" aria-hidden="true">${i < 2 ? 'Pareja 1' : 'Pareja 2'}</span><input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="24" aria-label="Nombre del jugador ${i + 1}">
-          <input name="c${i}" value="${esc(String(c.cmds[i] || '').split(/\s+\+\s+/)[0] || '')}" placeholder="Comandante" maxlength="80" list="lf-dl" data-sug="cmd" autocomplete="off" aria-label="Comandante del jugador ${i + 1}">
-          <input name="d${i}" class="lf-c2" value="${esc(String(c.cmds[i] || '').split(/\s+\+\s+/)[1] || '')}" placeholder="Compañero" maxlength="80" list="lf-dl" data-sug="cmd" autocomplete="off" aria-label="Segundo comandante del jugador ${i + 1}">
+          <div class="lf-cp" data-cmd-pick data-dark data-name="cmd${i}" data-value="${esc(c.cmds[i] || '')}"></div>
           <p class="lf-cerr" data-cerr="${i}" hidden></p></div>`).join('')}</div>
-        <label class="lf-chk"><input type="checkbox" name="pairs" ${c.cmds.some(x => /\s\+\s/.test(x || '')) ? 'checked' : ''}><span>Alguien juega con dos comandantes (compañeros)</span></label>
         <label class="lf-chk"><input type="checkbox" name="combo" ${c.combo ? 'checked' : ''}><span>Avisar de cuándo valen los combos de 3 o más cartas (desde el turno 5 del 3º jugador)</span></label>
         ${room ? `<p class="lf-note">Estás en la sala <b>${esc(room)}</b>: la partida nueva la verán todos los móviles de la sala.</p>` : `<label class="lf-chk"><input type="checkbox" name="share"><span>Compartir con otros móviles (te da un código para que cada uno lleve sus vidas en su móvil)</span></label>`}
         <button class="jbtn big">Empezar partida</button>
@@ -755,7 +753,7 @@
     if (jf) jf.onsubmit = async e => { e.preventDefault(); const c = jf.code.value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return;
       room = c; roomVer = 0; store.set('mt_life_room', c); await load(true); if (room) { liveRoom(); loadArts(); } };
     const f = root.querySelector('[data-setup]');
-    f.pairs.onchange = () => f.classList.toggle('pairs', f.pairs.checked);
+    if (window.CmdPick) window.CmdPick.scan(f);
     const showN = () => { const two = f.mode.value === '2hg', n = two ? 4 : Number((f.querySelector('input[name=n]:checked') || {}).value || 4); f.classList.toggle('hg', two); f.querySelectorAll('.lf-name').forEach(d => { d.hidden = Number(d.dataset.i) >= n; }); };
     f.querySelectorAll('input[name=n], input[name=mode]').forEach(r => { r.onchange = showN; });
     showN();
@@ -764,19 +762,8 @@
       e.preventDefault();
       const fd = new FormData(f), mode = fd.get('mode') === '2hg' ? '2hg' : 'ffa', two = mode === '2hg';
       const n = two ? 4 : Number(fd.get('n')) || 4, start = two ? 60 : Number(fd.get('start')) || 40;
-      const names = [0, 1, 2, 3, 4, 5].map(i => String(fd.get('p' + i) || '').trim()), cmds = [0, 1, 2, 3, 4, 5].map(i => [fd.get('c' + i), fd.get('pairs') ? fd.get('d' + i) : ''].map(x => String(x || '').trim()).filter(Boolean).join(' + '));
-      const btn = f.querySelector('.jbtn'); btn.disabled = true; btn.textContent = 'Comprobando comandantes…';
-      let bad = false;
-      for (let i = 0; i < n; i++) {
-        const er = f.querySelector(`[data-cerr="${i}"]`); er.hidden = true;
-        if (!cmds[i]) continue;
-        const r = await checkCmd(cmds[i]);
-        if (r.ok) { cmds[i] = r.name; const [a1, a2] = r.name.split(' + '); f['c' + i].value = a1; f['d' + i].value = a2 || ''; continue; }
-        bad = true; er.hidden = false;
-        er.innerHTML = `${esc(r.msg)}${r.sug.length ? `<span class="lf-sugs">${r.sug.map(x => `<button type="button" data-fill="${i}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</span>` : ''}`;
-      }
-      btn.disabled = false; btn.textContent = 'Empezar partida';
-      if (bad) return;
+      const names = [0, 1, 2, 3, 4, 5].map(i => String(fd.get('p' + i) || '').trim()), cmds = [0, 1, 2, 3, 4, 5].map(i => String(fd.get('cmd' + i) || '').trim());
+      f.querySelectorAll('[data-cerr]').forEach(er => { er.hidden = true; });
       if (two && cmds[0] && cmds[1] && cmds[0].toLowerCase() === cmds[1].toLowerCase() || two && cmds[2] && cmds[3] && cmds[2].toLowerCase() === cmds[3].toLowerCase()) {
         const er = f.querySelector('[data-cerr="0"]'); er.hidden = false; er.textContent = 'En Dos Cabezas, los dos de una pareja tienen que llevar mazos distintos.'; return;
       }
