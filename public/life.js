@@ -1077,6 +1077,20 @@
       <div class="lf-turns lf-sumacts"><button data-sumimg>Compartir imagen</button><button data-export="csv">Descargar CSV</button><button data-export="json">Descargar JSON</button></div>
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
   }
+  // Tocar fuera de una hoja (en el fondo oscuro) la cierra, como su botón de cerrar o cancelar
+  const CLOSERS = '[data-fx-cancel], [data-ask-no], [data-close], [data-close-hist], [data-close-turn], [data-close-summary], [data-close-ex], [data-close-dice], [data-close-art], [data-close-end], [data-close-room], [data-close-league], [data-sv-close]';
+  // Se mira al soltar el dedo (no con «click»): algunas hojas se repintan cada segundo y el «click» se perdería
+  let downBack = false;
+  root.addEventListener('pointerdown', e => { downBack = !!(e.target.classList && e.target.classList.contains('lf-sheet')); }, true);
+  window.addEventListener('pointerup', e => {
+    if (!downBack) return; downBack = false;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const sh = el && el.classList && el.classList.contains('lf-sheet') ? el : null;
+    const c = sh && sh.querySelector(CLOSERS); if (!c) return;
+    c.click();
+    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; // el «click» que llega después no debe pulsar lo de debajo
+    window.addEventListener('click', stop, true); setTimeout(() => window.removeEventListener('click', stop, true), 350);
+  });
   // ---------- Truco: 7 toques en el título activan o quitan la versión de pruebas ----------
   let egg = { n: 0, t: 0 }, eggTip = null, eggT = null;
   function eggSay(msg) {

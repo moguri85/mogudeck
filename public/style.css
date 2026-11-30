@@ -2220,3 +2220,17 @@ body.public.lfcas .lf-join input { min-width: 0; width: 100%; } body.public.lfca
   .lf-fx .lf-sh-in > p.small, .lf-fx .lf-fxhint { display: none; }
   .lf-fx .lf-quick { margin-bottom: 4px; }
 }
+/* Tocar el fondo de una hoja la cierra (en iOS, sin cursor: pointer un toque en un div no lanza «click») */
+.lf-sheet { cursor: pointer; } .lf-sheet > * { cursor: auto; }
+/* Márgenes seguros (isla dinámica, esquinas, barra de inicio): las hojas y avisos tampoco se meten debajo */
+body.lifep .lf { --sa-t: env(safe-area-inset-top); --sa-r: env(safe-area-inset-right); --sa-b: env(safe-area-inset-bottom); --sa-l: env(safe-area-inset-left);
+  padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+body.lifep #life.turn .lf { --sa-t: env(safe-area-inset-right); --sa-r: env(safe-area-inset-bottom); --sa-b: env(safe-area-inset-left); --sa-l: env(safe-area-inset-top); }
+body.lifep .lf-sheet, body.lifep .lf-pausebox { inset: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+body.lifep .lf-sh-in { padding-bottom: 14px; }
+/* Preparar la partida (página de la web con viewport-fit=cover): la cabecera y los lados respetan la isla y las esquinas */
+@media (max-width: 860px) {
+  body.public.lfcas .jhead { box-sizing: content-box; padding-top: env(safe-area-inset-top); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  body.public.lfcas .pub { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  body.public.lfcas .tabbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+}
