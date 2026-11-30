@@ -2196,3 +2196,27 @@ body.public.lfcas .lf-join input { min-width: 0; width: 100%; } body.public.lfca
 .lf-egg.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .lf-egg { transition: none; } }
 #life [data-egg] { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; } /* en iOS, sin cursor: pointer un toque en un título no lanza «click» */
+/* Hoja de daño/efectos: se adapta al tamaño real del contador (también girado, donde los @media miran la pantalla sin girar) */
+.lf-sheet { container: lfs / size; }
+.lf-fx .lf-turns button { color: #141414; -webkit-text-fill-color: currentColor; }
+.lf-fx .lf-turns button.on { color: #141414; }
+@container lfs (min-width: 600px) {
+  .lf-fxcols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+  .lf-fxn { margin-top: 4px; }
+}
+@container lfs (max-height: 560px) {
+  .lf-fx .lf-sh-in { padding: 10px 14px 12px; max-height: 96%; }
+  .lf-fx h2 { font-size: 17px; margin: 0 0 2px; }
+  .lf-fx .lf-fxrow { grid-template-columns: 58px 1fr; gap: 6px; margin: 4px 0; }
+  .lf-fx .lf-fxrow > span { font-size: 12px; padding-top: 7px; }
+  .lf-fx .lf-turns { gap: 4px; }
+  .lf-fx .lf-turns button { min-height: 32px; padding: 4px 10px; font-size: 13px; border-radius: 9px; }
+  .lf-fxn { gap: 6px; margin: 2px 0 6px; } .lf-fxn b { font-size: 38px; }
+  .lf-fxn button { min-width: 44px; min-height: 40px; font-size: 16px; }
+  .lf-fxq { gap: 4px; margin-bottom: 6px; } .lf-fxq button { min-width: 36px; min-height: 34px; font-size: 14px; }
+  .lf-fxpv { margin: 4px 0 8px; padding: 6px 10px; font-size: 13px; gap: 3px; }
+  .lf-fx .lf-endb .jbtn { min-height: 42px; margin-top: 0; font-size: 15px; }
+  .lf-fx .lf-qsave { font-size: 13px; margin-top: 4px; }
+  .lf-fx .lf-sh-in > p.small, .lf-fx .lf-fxhint { display: none; }
+  .lf-fx .lf-quick { margin-bottom: 4px; }
+}
