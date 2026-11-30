@@ -1089,13 +1089,17 @@
     const p = location.pathname.replace(/-beta$/, '') + (on ? '-beta' : '');
     setTimeout(() => location.replace(p + location.search + location.hash), 700);
   }
-  document.addEventListener('click', e => {
-    if (!e.target.closest('#life [data-egg]')) return;
+  // pointerup además de click: en iOS un toque en un título no siempre lanza «click»
+  let eggLast = 0;
+  const eggTap = e => {
+    if (!e.target.closest || !e.target.closest('#life [data-egg]')) return;
+    if (e.type === 'click' && Date.now() - eggLast < 400) return; eggLast = Date.now();
     const now = Date.now(); egg.n = now - egg.t < 1500 ? egg.n + 1 : 1; egg.t = now;
     const left = 7 - egg.n;
     if (left <= 0) { egg.n = 0; setBeta(!BETA); }
     else if (left <= 4) eggSay(BETA ? `Te faltan ${left} para salir de la versión de pruebas` : `Te faltan ${left} para la versión de pruebas`);
-  });
+  };
+  document.addEventListener('pointerup', eggTap); document.addEventListener('click', eggTap);
   function draw() {
     sizeVars();
     if (!pod) { root.innerHTML = pickPodView(); return; }

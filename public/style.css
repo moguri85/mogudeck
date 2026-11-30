@@ -2195,4 +2195,4 @@ body.public.lfcas .lf-join input { min-width: 0; width: 100%; } body.public.lfca
   padding: 10px 16px; border-radius: 999px; font: 500 15px var(--font); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: nowrap; }
 .lf-egg.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .lf-egg { transition: none; } }
-#life [data-egg] { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: default; }
+#life [data-egg] { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; } /* en iOS, sin cursor: pointer un toque en un título no lanza «click» */
