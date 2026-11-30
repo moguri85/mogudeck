@@ -737,15 +737,26 @@
   }
 
   // Apaisado: si el móvil está en vertical, se gira todo 90º (se juega con el móvil de lado en el centro de la mesa)
+  // En iPhone, justo al girar el móvil el navegador aún da las medidas de antes (a veces durante medio segundo):
+  // se vuelve a medir varias veces después de girar, para no quedarse girado o descolocado
   function sizeVars() {
     const w = window.innerWidth, h = window.innerHeight;
     const turn = turnPref && h > w && !!st; // la pantalla de preparar la partida no se gira
     root.style.setProperty('--vw', (turn ? h : w) + 'px');
     root.style.setProperty('--vh', (turn ? w : h) + 'px');
     root.classList.toggle('turn', turn);
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
   }
-  window.addEventListener('resize', sizeVars);
-  window.addEventListener('orientationchange', () => setTimeout(sizeVars, 150));
+  let resT = [];
+  function resized() {
+    sizeVars();
+    resT.forEach(clearTimeout); resT = [80, 250, 500, 900, 1500].map(ms => setTimeout(sizeVars, ms));
+  }
+  window.addEventListener('resize', resized);
+  window.addEventListener('orientationchange', resized);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resized);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', resized);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resized(); });
 
   function render() {
     if (drag && drag.moved) { drag.pending = true; return; } // a mitad de arrastrar no se repinta (se perdería la flecha)

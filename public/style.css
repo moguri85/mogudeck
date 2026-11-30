@@ -2234,3 +2234,4 @@ body.lifep .lf-sh-in { padding-bottom: 14px; }
   body.public.lfcas .pub { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
   body.public.lfcas .tabbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
 }
+body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo arriba a la izquierda: tras girar el iPhone la página no queda desplazada */
