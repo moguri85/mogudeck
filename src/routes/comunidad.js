@@ -22,7 +22,8 @@ const gShort = g => (g === 'commander' ? 'Commander' : g === 'other' ? 'Otros' :
 const gColor = g => (g === 'commander' ? '#7b5ea7' : g === 'other' ? '#6b7280' : melee.gameInfo(g).color);
 const gchip = g => html`<span class="gchip" style="--g:${gColor(g)}"><i></i>${gShort(g)}</span>`;
 const pname = k => people.publicName(k);
-const plink = k => (feature('profiles') ? html`<a href="/jugador/${encodeURIComponent(k)}">${pname(k)}</a>` : pname(k));
+// Enlace a su ficha solo si la tiene (quien solo jugó en torneos ocultos, p. ej. de EventLink apagado, no tiene)
+const plink = k => (feature('profiles') && people.hasProfile(k) ? html`<a href="/jugador/${encodeURIComponent(k)}">${pname(k)}</a>` : pname(k));
 const shortDate = d => fmtDate(d, { weekday: undefined, hour: undefined, minute: undefined, day: 'numeric', month: 'short' });
 const loginHint = (req, what) => html`<div class="loginhint"><p>${what}</p><a class="jbtn" href="/entrar?next=${encodeURIComponent(req.originalUrl)}">Entrar</a> <a class="jbtn-outline" href="/registro?next=${encodeURIComponent(req.originalUrl)}">Crear cuenta</a></div>`;
 const commTabs = cur => {

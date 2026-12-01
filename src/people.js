@@ -93,6 +93,7 @@ function publicNames() {
   namesAt = Date.now();
   return namesCache;
 }
+const hasProfile = key => publicNames().has(I.resolve(key));
 function publicName(key) {
   const k = I.resolve(key);
   const n = publicNames().get(k);
@@ -100,7 +101,11 @@ function publicName(key) {
   const inf = I.info(k);
   if (inf && inf.nick) return inf.nick;
   if (k.startsWith('a:')) { const a = db.prepare('SELECT name, nick FROM accounts WHERE id = ?').get(Number(k.slice(2))); if (a) return a.nick || a.name; }
-  return k.slice(2);
+  // Solo en torneos ocultos (p. ej. de EventLink con la sincronización apagada): su nombre de la última vez
+  const pl = db.prepare('SELECT display_name, full_name, username FROM players WHERE user_key = ? OR lower(username) = ? ORDER BY rowid DESC LIMIT 1')
+    .get(k, k.startsWith('u:') ? k.slice(2) : null);
+  if (pl) return (realNames() && pl.full_name) || pl.display_name || pl.username || pl.full_name;
+  return k.slice(k.indexOf(':') + 1);
 }
 
 function overview(game) {
@@ -311,4 +316,4 @@ function separate(src, dst, by) {
   return false;
 }
 
-module.exports = { publicName, publicNames, entries, overview, profile, keyForMelee, keyForCommander, cmdKey, nameIndex, directory, suggest, duplicates, merge, allLinks, separate, principal };
+module.exports = { publicName, publicNames, hasProfile, entries, overview, profile, keyForMelee, keyForCommander, cmdKey, nameIndex, directory, suggest, duplicates, merge, allLinks, separate, principal };
