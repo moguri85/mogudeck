@@ -101,7 +101,7 @@ const updatedAt = async ext => (await gql('GetCompeteRbRefreshPoller', { tournam
 const statusOf = s => (/NOT_STARTED|UPCOMING|SCHEDULED|REGISTRATION|DRAFT|PUBLISHED/i.test(s || '') ? STATUS.REGISTRATION : /IN_PROGRESS|RUNNING/i.test(s || '') ? STATUS.IN_PROGRESS : /COMPLET|FINISH|ENDED|CLOSED|DONE|FINALIZED/i.test(s || '') ? STATUS.ENDED
   : /CANCEL/i.test(s || '') ? STATUS.CANCELLED : STATUS.REGISTRATION);
 const STATUS_ES = { [STATUS.REGISTRATION]: 'Inscripción abierta', [STATUS.IN_PROGRESS]: 'En juego', [STATUS.ENDED]: 'Terminado', [STATUS.CANCELLED]: 'Cancelado' };
-const FORMAT = { CONSTRUCTED: 'Constructed', SEALED: 'Sealed', DRAFT: 'Draft', LIMITED: 'Limited' };
+const FORMAT = { CONSTRUCTED: 'Constructed', SEALED: 'Sealed', DRAFT: 'Draft', LIMITED: 'Limited', LIMITED_SEALED: 'Sealed', LIMITED_DRAFT: 'Draft' };
 const done = s => /COMPLET|FINISH|ENDED|DONE|FINAL/i.test(s || '');
 const elimName = n => (n === 1 ? 'Final' : n === 2 ? 'Semifinales' : n === 4 ? 'Cuartos' : n === 8 ? 'Octavos' : `Top ${n * 2}`);
 

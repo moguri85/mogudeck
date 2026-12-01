@@ -69,8 +69,9 @@ function dateTile(iso) {
   return html`<div class="dtile"><span>${o({ weekday: 'short' })}</span><b>${o({ day: 'numeric' })}</b><span>${o({ month: 'short' })}</span></div>`;
 }
 // Agenda: formatos en español, día local, etiqueta del día y fila
-const FMT_ES = { constructed: 'Construido', sealed: 'Sellado', limited: 'Limitado', draft: 'Draft', 'booster draft': 'Draft', standard: 'Estándar', 'twin suns': 'Twin Suns', eternal: 'Eterno', premier: 'Premier', modern: 'Modern', pauper: 'Pauper', legacy: 'Legacy', pioneer: 'Pioneer', commander: 'Commander' };
-const fmtEs = f => FMT_ES[String(f || '').trim().toLowerCase()] || f || '';
+const FMT_ES = { constructed: 'Construido', sealed: 'Sellado', 'limited sealed': 'Sellado', 'sealed deck': 'Sellado', 'limited draft': 'Draft', limited: 'Limitado', draft: 'Draft', 'booster draft': 'Draft', standard: 'Estándar', 'twin suns': 'Twin Suns', eternal: 'Eterno', premier: 'Premier', modern: 'Modern', pauper: 'Pauper', legacy: 'Legacy', pioneer: 'Pioneer', commander: 'Commander' };
+// Los formatos pueden llegar como «LIMITED_SEALED» (Riftbound): sin guiones bajos y, si no se conoce, en minúsculas con mayúscula inicial
+const fmtEs = f => { const k = String(f || '').trim().toLowerCase().replace(/[_-]+/g, ' '); return FMT_ES[k] || (/^[A-Z0-9_]+$/.test(String(f || '').trim()) ? k.charAt(0).toUpperCase() + k.slice(1) : f || ''); };
 const normName = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 const localDay = (iso, o = {}) => new Date(iso).toLocaleDateString('es-ES', { timeZone: config.tz, ...o });
 const ymd = d => d.toLocaleDateString('sv-SE', { timeZone: config.tz });
