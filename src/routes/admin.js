@@ -1188,6 +1188,7 @@ r.post('/ajustes', auth.requireAdmin, (req, res) => {
     if (mine.includes(k)) setSetting(k, req.body[k] ? '1' : '0');
     else if (!checks.includes(k) && k in req.body) setSetting(k, String(req.body[k]).trim());
   }
+  if (mine.includes('feature_eventlink')) { try { require('../eventlink').visibility(); } catch (e) { /* opcional */ } }
   const to = String(req.body._back || '');
   back(res, /^\/admin\/[\w\/#=.-]*$/.test(to) ? to : '/admin/ajustes', 'Guardado');
 });

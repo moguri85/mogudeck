@@ -232,7 +232,13 @@ async function syncAll({ liveOnly = false } = {}) {
     try { require('./badges').invalidate(); require('./rivals').invalidate(); } catch (e) { /* opcionales */ }
   } catch (e) { lastError = e.message; log('warn', e.message); } finally { running = false; }
 }
+// Con EventLink apagado, sus torneos no salen en la web (hidden = 2: «oculto por estar apagado»); al encenderlo vuelven
+function visibility() {
+  if (feature('eventlink')) db.prepare("UPDATE tournaments SET hidden = 0 WHERE source = 'eventlink' AND hidden = 2").run();
+  else db.prepare("UPDATE tournaments SET hidden = 2 WHERE source = 'eventlink' AND hidden = 0").run();
+}
 function start() {
+  try { visibility(); } catch (e) { log('warn', `EventLink visibilidad: ${e.message}`); }
   setTimeout(() => syncAll(), 35e3);
   setInterval(() => syncAll(), 5 * 60e3);
   setInterval(() => syncAll({ liveOnly: true }), 60e3);
@@ -247,4 +253,4 @@ async function addByUrl(u) {
   return syncOne(ev);
 }
 
-module.exports = { start, syncAll, syncOne, addByUrl, connect, disconnect, state, token, save };
+module.exports = { start, visibility, syncAll, syncOne, addByUrl, connect, disconnect, state, token, save };
