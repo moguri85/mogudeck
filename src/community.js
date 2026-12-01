@@ -101,6 +101,11 @@ function setBounty(id, status) {
   else if (status === 'active') db.prepare("UPDATE bounties SET status = 'active', claimed_key = NULL, claimed_at = NULL, claimed_event = NULL, claimed_href = NULL WHERE id = ?").run(id);
 }
 // Se cobra la primera vez que se cumple desde que se puso (partida 1 contra 1, mesa de Commander ganada, eliminación en el contador…)
+// Cambiar a quién se busca (p. ej. si se puso sobre la ficha equivocada de esa persona)
+function setBountyPerson(id, key) {
+  if (!key) throw new Error('Elige un jugador');
+  db.prepare("UPDATE bounties SET person_key = ? WHERE id = ? AND status IN ('pending','active')").run(String(key), id);
+}
 function check() {
   const claim = (b, key, ev, href) => db.prepare("UPDATE bounties SET status = 'claimed', claimed_key = ?, claimed_at = datetime('now'), claimed_event = ?, claimed_href = ? WHERE id = ?").run(key, ev, href, b.id);
   db.prepare("UPDATE bounties SET status = 'expired' WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < datetime('now')").run();
@@ -114,11 +119,12 @@ function check() {
           FROM cmd_kills k JOIN cmd_players v ON v.id = k.victim_id JOIN cmd_players kk ON kk.id = k.killer_id JOIN cmd_pods pd ON pd.id = k.pod_id JOIN cmd_rounds rd ON rd.id = pd.round_id JOIN cmd_events e ON e.id = rd.event_id
           WHERE e.public = 1 ORDER BY k.at`).all().map(r => ({ at: r.at, victim: people.cmdKey({ name: r.vn, username: r.vu, person_key: r.vp }, idx), killer: people.cmdKey({ name: r.kn, username: r.ku, person_key: r.kp }, idx), event: `${r.ename} · ronda ${r.rn}`, href: `/commander/${r.eid}` }));
       }
-      const hit = killList.find(k => k.victim === b.person_key && ts(k.at) >= ts(b.created_at) && okHunter(k.killer));
+      const target = I.resolve(b.person_key); // si su ficha se ha unido a otra, vale la principal
+      const hit = killList.find(k => k.victim === target && ts(k.at) >= ts(b.created_at) && okHunter(k.killer));
       if (hit) claim(b, hit.killer, hit.event, hit.href);
       continue;
     }
-    const losses = rivals.of(b.person_key)
+    const losses = rivals.of(I.resolve(b.person_key))
       .filter(e => e.r === 'L' && ts(e.at || e.date) >= ts(b.created_at) && (!b.game || e.game === b.game) && okHunter(e.opp))
       .sort((x, y) => ts(x.at || x.date) - ts(y.at || y.date) || (x.round || 0) - (y.round || 0));
     const need = b.kind === 'times' ? Math.max(2, b.times || 2) : 1;
@@ -461,7 +467,7 @@ function metaPrice(days = 30) {
 }
 
 module.exports = {
-  accName, bounties, addBounty, setBounty, checkBounties: check, bountySuggestions, bountyHow, BKIND,
+  accName, bounties, addBounty, setBounty, setBountyPerson, checkBounties: check, bountySuggestions, bountyHow, BKIND,
   porraBoard, predict, resolvePredictions, porraRanking, porraStats, PTS,
   TRADE_GAMES, tradeGame, addTrades, myTrades, delTrade, clearTrades, tradeMatches, tradeBrowse, tradeCount, parseCardLines,
   loanStatus, addLoanDeck, removeLoanDeck, loanDecks, loanDeck, requestLoan, loanAction, myLoans, loanPending,

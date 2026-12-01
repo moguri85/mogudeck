@@ -58,7 +58,8 @@ r.get('/comunidad', (req, res) => {
         <label>Caduca<select name="days"><option value="0">No caduca</option><option value="7">En 1 semana</option><option value="14">En 2 semanas</option><option value="30">En 1 mes</option></select></label>
         <div class="full"><button class="btn">Poner recompensa</button></div></form>
       ${bs.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Se busca</th><th>Recompensa</th><th>Estado</th><th>Cobrada por</th><th></th></tr></thead><tbody>
-        ${bs.map(b => html`<tr class="${b.status === 'cancelled' ? 'dim' : ''}"><td><a href="/admin/jugadores/${encodeURIComponent(b.person_key)}">${people.publicName(b.person_key)}</a>${b.game ? html` <small class="muted">${gShort(b.game)}</small>` : ''}<br><small class="muted">desde ${fmtDay(b.created_at)}</small></td>
+        ${bs.map(b => html`<tr class="${b.status === 'cancelled' ? 'dim' : ''}"><td><a href="/admin/jugadores/${encodeURIComponent(b.person_key)}">${people.publicName(b.person_key)}</a>${b.game ? html` <small class="muted">${gShort(b.game)}</small>` : ''}<br><small class="muted">desde ${fmtDay(b.created_at)}</small>
+            ${['active', 'pending'].includes(b.status) ? html`<details class="bperson"><summary class="small">Cambiar jugador</summary><form method="post" action="/admin/comunidad/recompensa/${b.id}/persona" class="addone"><span class="ppick"><input class="person-pick" data-field="person_key" name="label" placeholder="Busca su ficha" autocomplete="off" required><input type="hidden" name="person_key"></span><button class="btn small">Cambiar</button></form></details>` : ''}</td>
           <td>${b.reward}${b.note ? html`<br><small class="muted">${b.note}</small>` : ''}<br><small class="muted">${b.how}${b.poster_account ? html` · la propone ${K.accName(require("../accounts").get(b.poster_account))}` : ''}</small></td><td><span class="pill ${b.status === 'claimed' ? 'warn' : b.status === 'active' ? 'new' : ''}">${STB[b.status]}</span></td>
           <td>${b.claimed_key ? html`<a href="/admin/jugadores/${encodeURIComponent(b.claimed_key)}">${people.publicName(b.claimed_key)}</a><br><small class="muted">${b.claimed_event || ''}</small>` : ''}</td>
           <td class="nowrap">${b.status === 'claimed' ? html`<form method="post" action="/admin/comunidad/recompensa/${b.id}/delivered" class="inline"><button class="btn small">Entregada</button></form>` : ''}
@@ -118,6 +119,10 @@ r.post('/comunidad/casual/:id/borrar', (req, res) => { CA.deleteGame(Number(req.
 r.post('/comunidad/lfg/:id/cancelar', (req, res) => { CA.lfgCancel(Number(req.params.id), null, true); back(res, '/admin/comunidad', 'Quedada cancelada'); });
 r.post('/comunidad/recompensa', (req, res) => {
   try { K.addBounty(req.body, req.user.username); badges.invalidate(); back(res, '/admin/comunidad#recompensas', 'Recompensa puesta'); }
+  catch (e) { back(res, '/admin/comunidad#recompensas', e.message, true); }
+});
+r.post('/comunidad/recompensa/:id/persona', (req, res) => {
+  try { K.setBountyPerson(Number(req.params.id), req.body.person_key); badges.invalidate(); try { K.checkBounties(); } catch (e) { /* se mira en la próxima vuelta */ } back(res, '/admin/comunidad#recompensas', 'Jugador cambiado'); }
   catch (e) { back(res, '/admin/comunidad#recompensas', e.message, true); }
 });
 r.post('/comunidad/recompensa/:id/:st', (req, res) => {
