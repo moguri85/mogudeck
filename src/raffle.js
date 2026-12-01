@@ -18,7 +18,8 @@ require('./db').addColumn('raffles', 'mode', "TEXT DEFAULT 'keep1'"); // keep1: 
 const { addColumn } = require('./db');
 addColumn('raffles', 'base', 'INTEGER DEFAULT 1');      // tickets por participar
 addColumn('raffles', 'inherit', 'INTEGER DEFAULT 0');   // sumar los tickets pendientes de cada jugador
-addColumn('raffles', 'settled', 'INTEGER DEFAULT 0');   // al acabar, los que sobran ya se han guardado
+addColumn('raffles', 'settled', 'INTEGER DEFAULT 0');
+addColumn('raffles', 'save_left', 'INTEGER DEFAULT 1'); // al acabar, guardar lo que le sobra a cada uno como pendiente   // al acabar, los que sobran ya se han guardado
 addColumn('raffle_entries', 'pkey', 'TEXT');            // ficha de la persona (para sus tickets pendientes)
 addColumn('raffle_entries', 'inherited', 'INTEGER DEFAULT 0');
 // Tickets pendientes de cada persona: lo que sobra de cada sorteo y lo que el staff da o quita a mano (por el motivo que sea)
@@ -101,8 +102,8 @@ function settle(id) {
   db.transaction(() => {
     for (const e of entries(id)) {
       if (!e.pkey) continue;
-      const used = e.excluded ? 0 : e.inherited || 0, left = e.excluded ? 0 : e.tickets;
-      if (left - used) db.prepare('INSERT INTO ticket_ledger (pkey, delta, reason, raffle_id) VALUES (?, ?, ?, ?)').run(I.resolve(e.pkey), left - used, `Sobrantes de «${r.title}»${used ? ` (traía ${used})` : ''}`, id);
+      const used = e.excluded ? 0 : e.inherited || 0, left = e.excluded || r.save_left === 0 ? 0 : e.tickets;
+      if (left - used) db.prepare('INSERT INTO ticket_ledger (pkey, delta, reason, raffle_id) VALUES (?, ?, ?, ?)').run(I.resolve(e.pkey), left - used, r.save_left === 0 ? `Gastados en «${r.title}»` : `Sobrantes de «${r.title}»${used ? ` (traía ${used})` : ''}`, id);
     }
     db.prepare('UPDATE raffles SET settled = 1 WHERE id = ?').run(id);
   })();
@@ -148,7 +149,8 @@ function saveConfig(id, body) {
   const packs = Math.max(1, Math.min(200, Number(body.packs) || 1));
   const base = Math.max(0, Math.min(20, body.base === '' || body.base == null ? 1 : Number(body.base) || 0));
   const mode = body.mode === 'remove' ? 'remove' : 'keep1';
-  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ?, base = ?, inherit = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, base, body.inherit ? 1 : 0, id);
+  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ?, base = ?, inherit = ?, save_left = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, base, body.inherit ? 1 : 0, body.save_left ? 1 : 0, id);
+  if (r.settled) { unsettle(id); if (r.status === 'done') settle(id); } // si ya había acabado, se vuelve a guardar con lo nuevo
   if (!started(id)) recalc(id);
 }
 function setTickets(id, ekey, tickets, excluded) {
