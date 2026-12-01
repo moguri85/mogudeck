@@ -724,6 +724,11 @@ r.get('/jugadores/:key', (req, res) => {
           <input type="hidden" name="a" value="${p.key}"><input type="hidden" name="back" value="/admin/jugadores/${encodeURIComponent(p.key)}">
           <label>Unir con otra ficha<span class="ppick"><input class="person-pick" data-field="b" data-exclude="${p.key}" placeholder="Busca por nombre o usuario" autocomplete="off"><input type="hidden" name="b"></span></label>
           <button class="btn small">Unir</button></form>
+        ${(() => { const RF = require('../raffle'); const n = RF.balance(p.key), led = RF.ledger(p.key, 8); return html`<h2 style="margin-top:18px" id="tickets">Tickets de sorteo</h2>
+          <p>Tiene <b>${n}</b> ${n === 1 ? 'ticket pendiente' : 'tickets pendientes'} para los sorteos que sumen los pendientes.</p>
+          <form method="post" action="/admin/sorteo/tickets" class="addone"><input type="hidden" name="pkey" value="${p.key}"><input type="hidden" name="back" value="/admin/jugadores/${encodeURIComponent(p.key)}#tickets">
+            <input name="n" type="number" min="-999" max="999" value="1" aria-label="Tickets (en negativo para quitar)" style="max-width:90px"><input name="reason" maxlength="120" placeholder="Motivo"><button class="btn small">Dar o quitar</button></form>
+          ${led.length ? html`<ul class="clist small">${led.map(l => html`<li><b>${l.delta > 0 ? '+' : ''}${l.delta}</b> · ${l.reason || ''} <span class="muted">· ${(l.at || '').slice(0, 10)}</span></li>`)}</ul>` : ''}`; })()}
       </section>
     </div>`));
 });

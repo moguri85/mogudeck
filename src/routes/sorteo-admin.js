@@ -12,11 +12,31 @@ const back = (res, id, msg, err = false) => res.redirect(`/admin/sorteo/${id}?${
 // Histórico y sorteos
 r.get('/sorteo', (req, res) => {
   const h = RF.history();
+  const people = require('../people');
+  const bal = [...RF.balances()].filter(([, n]) => n > 0).map(([k, n]) => ({ k, n, name: people.publicName(k) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const led = RF.ledger(null, 40);
   res.send(String(adminPage(req, 'Sorteos de sobres', html`
-    <section class="panel"><p class="small muted">El sorteo se abre desde cada torneo (botón «Sorteo de sobres» en su página del admin). Aquí está el histórico de premios.</p>
+    <section class="panel" id="tickets"><h2>Tickets pendientes</h2>
+      <p class="small muted">Los tickets que le sobran a cada jugador al acabar un sorteo se guardan aquí, y los sorteos con «Sumar los tickets pendientes» los usan. También puedes dar o quitar tickets a cualquiera (por venir a una actividad, por una promo…).</p>
+      <form method="post" action="/admin/sorteo/tickets" class="aform rf-give">
+        <label>Jugador<span class="ppick"><input class="person-pick" data-field="pkey" name="label" placeholder="Busca su ficha" autocomplete="off" required><input type="hidden" name="pkey"></span></label>
+        <label>Tickets<input name="n" type="number" min="-999" max="999" value="1" required></label>
+        <label>Motivo<input name="reason" maxlength="120" placeholder="Por venir al evento de presentación"></label>
+        <button class="btn">Guardar</button></form>
+      ${bal.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Jugador</th><th class="num">Tickets</th></tr></thead><tbody>
+        ${bal.map(b => html`<tr><td><a href="/admin/jugadores/${encodeURIComponent(b.k)}">${b.name}</a></td><td class="num"><b>${b.n}</b></td></tr>`)}</tbody></table></div>` : html`<p class="muted">Nadie tiene tickets pendientes.</p>`}
+      ${led.length ? html`<details class="rf-led"><summary>Últimos movimientos</summary><ul class="clist">${led.map(l => html`<li><b>${l.delta > 0 ? '+' : ''}${l.delta}</b> ${people.publicName(l.pkey)} <small class="muted">· ${l.reason || ''} · ${l.at ? l.at.slice(0, 16).replace('T', ' ') : ''}${l.by_user ? ` · ${l.by_user}` : ''}</small></li>`)}</ul></details>` : ''}
+    </section>
+    <section class="panel"><h2>Premios sorteados</h2><p class="small muted">El sorteo se abre desde cada torneo (botón «Sorteo de sobres» en su página del admin). Aquí está el histórico de premios.</p>
       ${h.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Sorteo</th><th>Premio</th><th>Para</th></tr></thead><tbody>
         ${h.map(d => html`<tr><td class="nowrap">${when(d.at)}</td><td><a href="/admin/sorteo/${d.raffle_id}">${d.title}</a></td><td>${d.prize || 'Sobre'} ${d.n}</td><td><b>${d.name}</b> <small class="muted">(tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'})</small></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">Aún no se ha sorteado nada.</p>`}</section>`)));
+});
+r.post('/sorteo/tickets', (req, res) => {
+  const to = /^\/admin\/[\w\/%:#.-]*$/.test(String(req.body.back || '')) ? String(req.body.back) : '/admin/sorteo#tickets';
+  const [path, hash] = to.split('#');
+  try { RF.give(req.body.pkey, req.body.n, req.body.reason, req.user && req.user.username); res.redirect(`${path}?ok=${encodeURIComponent('Tickets guardados')}${hash ? '#' + hash : ''}`); }
+  catch (e) { res.redirect(`${path}?err=${encodeURIComponent(e.message)}${hash ? '#' + hash : ''}`); }
 });
 r.post('/sorteo/nuevo', (req, res) => {
   const ref = String(req.body.ref || '');
@@ -48,15 +68,19 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
         <fieldset><legend>Al que le toca un ${rf.prize || 'sobre'}…</legend>
           <label class="check-inline"><input type="radio" name="mode" value="keep1" ${rf.mode !== 'remove' ? 'checked' : ''}> <span><b>Se queda con 1 ticket y sigue</b> (gasta los demás; como en Magic)</span></label>
           <label class="check-inline"><input type="radio" name="mode" value="remove" ${rf.mode === 'remove' ? 'checked' : ''}> <span><b>Sale de la ruleta</b> (no puede volver a ganar; para otras promos)</span></label></fieldset>
-        <fieldset><legend>Tickets: 1 por jugador y además…</legend>
+        <fieldset><legend>Tickets</legend>
+          <label class="rf-n"><b>Por participar</b> <input type="number" name="base" min="0" max="20" value="${rf.base == null ? 1 : rf.base}"> a cada jugador</label>
+          <p class="small muted">Y además:</p>
           ${Object.entries(RF.RULES).map(([k, d]) => html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
-            <label class="rf-n">+<input type="number" name="n_${k}" min="0" max="20" value="${rules[k].n}"> ${d.help}</label></div>`)}</fieldset>
+            ${d.places ? html`<span class="rf-n rf-places">${[1, 2, 3, 4].map(i => html`<label>${i}º +<input type="number" name="v_${k}_${i}" min="0" max="20" value="${rules[k].vals[i - 1]}"></label>`)} <small>${d.help}</small></span>`
+              : html`<label class="rf-n">+<input type="number" name="n_${k}" min="0" max="20" value="${rules[k].n}"> ${d.help}</label>`}</div>`)}
+          <label class="check-inline rf-inh"><input type="checkbox" name="inherit" value="1" ${rf.inherit ? 'checked' : ''}> <span><b>Sumar los tickets pendientes</b> de cada jugador (los que le sobraron de sorteos anteriores o le dio la tienda). Al acabar este sorteo se gastan, y lo que le quede vuelve a quedar pendiente.</span></label></fieldset>
         ${st ? html`<p class="small warn">El sorteo ya ha empezado: cambiar las reglas ya no recalcula los tickets (tócalos a mano abajo).</p>` : ''}
         <button class="jbtn">Guardar${st ? '' : ' y recalcular tickets'}</button></form></section>
     <section class="panel"><h2>Jugadores y tickets</h2>
-      <p class="small muted">Puedes cambiar los tickets de cualquiera o dejarlo fuera. Lo que toques a mano no se pisa al recalcular.</p>
+      <p class="small muted">Puedes cambiar los tickets de cualquiera o dejarlo fuera. Lo que toques a mano no se pisa al recalcular. Al sortear el último ${rf.prize || 'sobre'}, los tickets que le queden a cada jugador quedan pendientes para próximos sorteos (<a href="/admin/sorteo#tickets">Tickets pendientes</a>).</p>
       <div class="tablewrap"><table class="tbl rf-tbl"><thead><tr><th>Jugador</th><th class="num">Por reglas</th><th class="num">Tickets</th><th class="num">Premios</th><th></th></tr></thead><tbody>
-        ${es.map(e => html`<tr class="${e.excluded ? 'dim' : ''}"><td>${e.name}${e.manual ? html` <small class="pill">a mano</small>` : ''}</td><td class="num">${e.ekey.startsWith('x:') ? '—' : `1 + ${e.auto}`}</td>
+        ${es.map(e => html`<tr class="${e.excluded ? 'dim' : ''}"><td>${e.name}${e.manual ? html` <small class="pill">a mano</small>` : ''}</td><td class="num">${e.ekey.startsWith('x:') ? '—' : `${rf.base == null ? 1 : rf.base} + ${e.auto}${e.inherited ? ` + ${e.inherited} pend.` : ''}`}</td>
           <td class="num"><form method="post" action="/admin/sorteo/${id}/tickets" class="rf-tk"><input type="hidden" name="k" value="${e.ekey}">
             <input type="number" name="tickets" min="0" max="999" value="${e.tickets}" aria-label="Tickets de ${e.name}">
             <label class="check-inline small"><input type="checkbox" name="fuera" value="1" ${e.excluded ? 'checked' : ''}> fuera</label><button class="btn small ghost">Guardar</button></form></td>

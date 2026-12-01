@@ -2250,3 +2250,10 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .csp-rew small { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
 @media (max-width: 600px) { .commstrip a.cs-poster { flex-basis: 136px; } }
 @media (prefers-reduced-motion: reduce) { .commstrip a.cs-poster { transition: none; } }
+/* Sorteo: tickets por puesto y tickets pendientes */
+.rf-places { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.rf-places label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.rf-places input { width: 56px; }
+.rf-inh { margin-top: 10px; align-items: flex-start; }
+.rf-give { display: grid; grid-template-columns: minmax(200px, 1.4fr) 110px minmax(160px, 1.6fr) auto; gap: 10px; align-items: end; margin-bottom: 14px; }
+@media (max-width: 760px) { .rf-give { grid-template-columns: 1fr 1fr; } .rf-give > label:first-child, .rf-give > label:nth-child(3) { grid-column: 1 / -1; } }

@@ -116,7 +116,9 @@ r.get('/cuenta', (req, res) => {
       const tm = feature('trades') ? K.tradeMatches(acc.id).length : 0;
       const pr = feature('porra') ? K.porraStats(acc.id) : null;
       const R = require('../rivals').rivals(acc.person);
+      const tk = require('../raffle').balance(acc.person);
       const links = [
+        tk ? html`<span class="qchip">${tk} ${tk === 1 ? 'ticket' : 'tickets'} para el próximo sorteo</span>` : '',
         pend ? html`<a class="qchip hot" href="/prestamos">${pend} ${pend === 1 ? 'solicitud' : 'solicitudes'} de préstamo</a>` : '',
         tm ? html`<a class="qchip" href="/cambios">${tm} ${tm === 1 ? 'cruce' : 'cruces'} en Tengo / Busco</a>` : '',
         pr && pr.total ? html`<a class="qchip" href="/porra#ranking">Porra: ${pr.pts} pts</a>` : '',
