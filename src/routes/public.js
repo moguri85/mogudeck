@@ -200,7 +200,7 @@ r.get('/', (req, res) => {
       const bs = feature('bounties') ? K.bounties({ status: 'active' }) : [];
       const live = (data.liveTournaments().length || C.liveEvents().length) && feature('porra');
       if (!bs.length && !live) return '';
-      return html`<div class="commstrip">${bs.length ? html`<a class="cs-wanted" href="/recompensas"><b>Se busca</b><span>${bs.slice(0, 3).map(b => people.publicName(b.person_key)).join(', ')}${bs.length > 3 ? '…' : ''}</span><em>Recompensa: ${bs[0].reward}${bs.length > 1 ? ' y más' : ''}</em></a>` : ''}
+      return html`<div class="commstrip">${bs.length ? html`<div class="cs-posters" aria-label="Se busca">${bs.slice(0, 10).map(b => { const n = people.publicName(b.person_key); return html`<a class="cs-poster" href="/recompensas"><span class="csp-top">Se busca</span><span class="csp-face" aria-hidden="true">${(n || '?').slice(0, 1).toUpperCase()}</span><b class="csp-name">${n}</b><span class="csp-rew"><small>Recompensa</small>${b.reward}</span></a>`; })}</div>` : ''}
         ${live ? html`<a class="cs-porra" href="/porra"><b>Porra</b><span>¿Quién gana cada mesa? Pronostica y suma puntos</span></a>` : ''}</div>`;
     })()}
     <section id="proximos"><div class="sec-row"><h2 class="sec">Próximos torneos</h2>${settings().calendar_url ? html`<a class="jbtn-outline" href="${settings().calendar_url}" rel="noopener">Calendario de la tienda →</a>` : ''}</div>
