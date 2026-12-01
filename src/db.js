@@ -230,7 +230,7 @@ const DEFAULT_SETTINGS = {
   feature_lfg: '1',
   feature_calendar: '1',
   feature_riftbound: '1',
-  feature_eventlink: '1',
+  feature_eventlink: '0',
   feature_casual_league: '0',
   backup_keep: '14',
 };
@@ -248,6 +248,8 @@ function setSetting(key, value) {
   putSetting.run(key, value == null ? '' : String(value));
 }
 
+// La sincronización con EventLink pasa a estar apagada por defecto (la tienda no la quiere): se apaga una sola vez
+if (!getSetting.get('mig_el_off')) { putSetting.run('feature_eventlink', '0'); putSetting.run('mig_el_off', '1'); }
 // La TV pasaba de pantalla demasiado despacio: el valor de antes (12 s) pasa a 8 s una sola vez
 if (!getSetting.get('mig_tv8')) { const r = getSetting.get('tv_page_seconds'); if (r && r.value === '12') putSetting.run('tv_page_seconds', '8'); putSetting.run('mig_tv8', '1'); }
 

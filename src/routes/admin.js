@@ -1133,13 +1133,14 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
     ${f('inactive_days', 'Días para considerar inactivo a un jugador', 'inputmode="numeric"')}
     ${f('tv_page_seconds', 'Segundos por pantalla en la TV', 'inputmode="numeric"')}
     ${cb('show_real_names', 'Mostrar nombre real en la web pública y la TV (si no, usuario de Melee)')}`)}
-    ${fm('Funciones', ['feature_prizes', 'feature_cash', 'feature_profiles', 'feature_meta', 'feature_calendar', 'show_game_img'], html`
+    ${fm('Funciones', ['feature_prizes', 'feature_cash', 'feature_profiles', 'feature_meta', 'feature_calendar', 'feature_eventlink', 'show_game_img'], html`
     <p class="full small muted">Las de la comunidad están en <a href="/admin/comunidad#t=ajustes">Comunidad</a>; Magic y Riftbound, en <a href="/admin/conexiones">Conexiones</a>.</p>
     ${cb('feature_prizes', 'Premios: calculadora de premios y registro de premios entregados')}
     ${cb('feature_cash', 'Caja: recaudación y neto por torneo (y exportar CSV)')}
     ${cb('feature_profiles', 'Perfiles públicos de jugadores (historial al pulsar su nombre)')}
     ${cb('feature_meta', 'Meta público por cartas (/meta), con imágenes de Cyberpunk TCG')}
     ${cb('feature_calendar', 'Calendario de la web de la tienda: trae los eventos de «Enlace al calendario de la tienda» (entran como borrador)')}
+    ${cb('feature_eventlink', 'Sincronizar con EventLink: traer los torneos de Magic de la tienda (los que se ven en Companion)')}
     ${cb('show_game_img', 'Imagen o logo del juego en las tarjetas de torneo (si está desactivado, solo se ve la imagen propia del torneo en Melee)')}`)}
     ${fm('Avisos', ['notify_new', 'notify_rounds', 'notify_final'], html`
     <label class="full">Webhook de Discord<input name="discord_webhook" value="${s.discord_webhook}" placeholder="https://discord.com/api/webhooks/…"></label>
