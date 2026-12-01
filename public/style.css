@@ -2237,8 +2237,8 @@ body.lifep .lf-sh-in { padding-bottom: 14px; }
 body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo arriba a la izquierda: tras girar el iPhone la página no queda desplazada */
 /* Portada: un cartel «Se busca» pequeño por cada caza (en fila, se desliza si no caben) */
 .commstrip:has(.cs-posters) { grid-template-columns: 1fr; }
-.cs-posters { display: flex; gap: 14px; overflow-x: auto; padding: 6px 4px 10px; margin: 0 -4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.commstrip a.cs-poster { flex: 0 0 156px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 10px 12px;
+.cs-posters { display: flex; gap: 14px; overflow-x: auto; padding: 6px 4px 10px; margin: 0 -4px; scrollbar-width: thin; }
+.commstrip a.cs-poster { flex: 0 0 156px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 10px 12px;
   background: #f3e3c3 radial-gradient(circle at 30% 20%, rgba(255,255,255,.55), transparent 60%); border: 2px solid #5a3b17; border-radius: 5px; color: #3b250c;
   box-shadow: 0 8px 16px -12px rgba(0,0,0,.6); transform: rotate(-1deg); transition: transform .15s; }
 .commstrip a.cs-poster:nth-child(even) { transform: rotate(1deg); }

@@ -284,3 +284,24 @@ MT.on(root => root.querySelectorAll('.undo-toast').forEach(t => { if (t.parentNo
 
 // Filtros en pastillas: en el móvil deja visible la opción elegida
 if (window.matchMedia('(max-width: 860px)').matches) document.querySelectorAll('.content .chips a.on').forEach(a => { const c = a.parentElement; c.scrollLeft = a.offsetLeft - (c.clientWidth - a.offsetWidth) / 2; });
+
+// Portada: si los carteles de «Se busca» no caben, pasan solos despacio (se paran al tocarlos o pasar el ratón por encima)
+(function () {
+  const row = document.querySelector('.cs-posters');
+  if (!row || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  let hold = 0, dir = 1, last = 0, wait = 0;
+  const stop = () => { hold = Date.now() + 4000; };
+  ['pointerdown', 'pointerenter', 'touchstart', 'wheel', 'focusin'].forEach(ev => row.addEventListener(ev, stop, { passive: true }));
+  row.addEventListener('pointerleave', () => { hold = Date.now() + 1500; });
+  function tick(t) {
+    const dt = last ? Math.min(64, t - last) : 16; last = t;
+    const max = row.scrollWidth - row.clientWidth;
+    if (max > 4 && Date.now() > hold && Date.now() > wait && !document.hidden) {
+      row.scrollLeft += dir * dt * 0.03; // ~30 px por segundo
+      if (dir > 0 && row.scrollLeft >= max - 1) { dir = -1; wait = Date.now() + 1800; }
+      else if (dir < 0 && row.scrollLeft <= 1) { dir = 1; wait = Date.now() + 1800; }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
