@@ -10,7 +10,7 @@
   const byId = (st, id) => st.players.find(p => p.id === Number(id));
   // En Dos Cabezas la vida y el veneno son de la pareja: cada cambio se apunta una vez por pareja
   const mates = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
-  const share = (st, p) => { for (const q of mates(st, p)) { q.life = p.life; q.poison = p.poison; } };
+  const share = (st, p) => { for (const q of mates(st, p)) { q.life = p.life; q.poison = p.poison; q.cmd = { ...p.cmd }; } };
   const sameTeam = (st, a, b) => two(st) && a.team === b.team;
 
   // Jugadores a los que afecta: uno, todos los rivales o todos (los eliminados no cuentan)

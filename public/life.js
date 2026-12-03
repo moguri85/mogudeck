@@ -54,7 +54,7 @@
   const matesOf = p => (TWO() ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
   const sameTeam = (a, b) => TWO() && a && b && a.team === b.team;
   const teamLabel = p => [p, ...matesOf(p)].map(q => q.name).join(' y ');
-  const shareLocal = p => { for (const q of matesOf(p)) { q.life = p.life; q.poison = p.poison; } };
+  const shareLocal = p => { for (const q of matesOf(p)) { q.life = p.life; q.poison = p.poison; q.cmd = { ...p.cmd }; } };
   const dead = p => !p.out && (p.life <= 0 || p.poison >= LIM().poison || Object.values(p.cmd).some(v => v >= LIM().cmd));
   const HOW = { dano: 'daño', comandante: 'daño de comandante', veneno: 'veneno', concede: 'se rindió', desempate: 'perdió el desempate', otro: 'otra forma' };
   const artOf = p => (p.artOff ? null : p.art || (arts[p.id] && arts[p.id].def) || null);
@@ -511,7 +511,7 @@
     // Botones sueltos de 1 y de 5 (sin mantener pulsado: en algunos móviles se quedaba sumando solo)
     const bt = (op, extra, d) => `<button data-op="${op}" ${extra} data-d="${d}" aria-label="${d > 0 ? 'Sumar' : 'Restar'} ${Math.abs(d)}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`;
     const row = (label, op, extra, val, max) => `<div class="lf-row"><span>${label}</span>${bt(op, extra, -5)}${bt(op, extra, -1)}<b class="${val >= max ? 'lethal' : ''}">${val}</b>${bt(op, extra, 1)}${bt(op, extra, 5)}</div>`;
-    return `<div class="lf-sheet" role="dialog" aria-label="Daño a ${esc(p.name)}"><div class="lf-sh-in"><h2>Daño que recibe ${esc(p.name)}</h2>
+    return `<div class="lf-sheet" role="dialog" aria-label="Daño a ${esc(p.name)}"><div class="lf-sh-in"><h2>Daño que recibe ${esc(TWO() ? `la pareja ${teamLabel(p)}` : p.name)}</h2>${TWO() ? '<p class="lf-shnote">En Dos Cabezas lo comparten: lo que recibe uno cuenta para los dos.</p>' : ''}
       <h3>Daño de comandante (${LIM().cmd} de un mismo comandante elimina${TWO() ? ' a la pareja' : ''})</h3>${st.players.filter(x => x.id !== p.id && !sameTeam(x, p)).map(o => dualOf(o)
         ? cmdNames(o).map((cn, k) => row(`de ${esc(o.name)} · ${esc(cn)}`, 'cmd', `data-pid="${p.id}" data-from="${o.id}" data-slot="${k}"`, p.cmd[k ? `${o.id}b` : o.id] || 0, LIM().cmd)).join('')
         : row(`de ${esc(o.name)}`, 'cmd', `data-pid="${p.id}" data-from="${o.id}" data-slot="0"`, p.cmd[o.id] || 0, LIM().cmd)).join('')}
@@ -1041,7 +1041,7 @@
     let y = 690;
     g.font = font(700, 24); g.fillStyle = '#999'; g.textAlign = 'center'; ['Hace', 'Recibe', 'Cmdte', 'Elimina'].forEach((h, i) => g.fillText(h, 520 + i * 140, y)); g.textAlign = 'left'; y += 20;
     const dealt = pid => Object.values(D[pid] || {}).reduce((a, b) => a + b, 0), recv = pid => Object.values(D).reduce((a, r) => a + (r[pid] || 0), 0);
-    const cmdD = pid => ps.reduce((a, q) => a + (q.cmd[pid] || 0) + (q.cmd[`${pid}b`] || 0), 0), kl = pid => ps.filter(q => q.out && q.killer === pid).length;
+    const cmdD = pid => ps.filter(q => !TWO() || !matesOf(q).some(m => m.seat < q.seat)).reduce((a, q) => a + (q.cmd[pid] || 0) + (q.cmd[`${pid}b`] || 0), 0), kl = pid => ps.filter(q => q.out && q.killer === pid).length;
     ps.forEach((p, i) => {
       y += 80; const col = PalFx[list.findIndex(q => q.id === p.id || matesOf(q).some(m => m.id === p.id)) % 6] || '#fff';
       g.fillStyle = '#1c1c1c'; g.fillRect(60, y - 52, W - 120, 70); g.fillStyle = col; g.fillRect(60, y - 52, 10, 70);
@@ -1060,7 +1060,7 @@
     const ps = st.players, D = st.dmg || {}, ts = st.tstats || {};
     const dealt = id => Object.values(D[id] || {}).reduce((a, b) => a + b, 0);
     const recv = id => Object.values(D).reduce((a, row) => a + (row[id] || 0), 0);
-    const cmdDealt = id => ps.reduce((a, q) => a + (q.cmd[id] || 0) + (q.cmd[`${id}b`] || 0), 0);
+    const cmdDealt = id => ps.filter(q => !TWO() || !matesOf(q).some(m => m.seat < q.seat)).reduce((a, q) => a + (q.cmd[id] || 0) + (q.cmd[`${id}b`] || 0), 0);
     const kills = id => ps.filter(q => q.out && q.killer === id).length;
     const t0 = st.startedAt, t1 = (st.done && st.done.at) || Date.now();
     // Gráfico de vidas: una foto por turno (y la de ahora)

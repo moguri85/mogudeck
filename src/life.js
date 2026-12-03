@@ -67,7 +67,8 @@ const two = st => st.mode === '2hg';
 const mates = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
 const leader = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team).sort((a, b) => a.seat - b.seat)[0] : p);
 // Vidas y veneno de la pareja: lo que le pasa a uno le pasa al otro
-const share = (st, p) => { for (const q of mates(st, p)) { q.life = p.life; q.poison = p.poison; } };
+// Dos Cabezas: la pareja comparte vida, veneno y el daño de comandante recibido (21 de un mismo comandante a la pareja = pierden)
+const share = (st, p) => { for (const q of mates(st, p)) { q.life = p.life; q.poison = p.poison; q.cmd = { ...p.cmd }; } };
 function load(eventId, podId, create = true) {
   const ev = C.getEvent(eventId);
   if (!ev) throw new LifeError('Torneo no encontrado');
