@@ -124,10 +124,10 @@ r.post('/sync', async (req, res) => {
 // Correo saliente (SMTP del .env): estado y correo de prueba. La contraseña nunca se muestra
 r.get('/correo', auth.requireAdmin, (req, res) => {
   const M = require('../mailer'), c = config.smtp;
-  send(res, adminPage(req, 'Conexiones', html`${connTabs('correo')}
+  send(res, adminPage(req, 'Conexiones', html`${require('../views/html').connTabs('correo')}
     <section class="panel"><h2>Correo saliente</h2>
       ${M.enabled() ? html`<p>Configurado: sale desde <b>${c.from || c.user}</b> por <b>${c.host}</b>:${c.port}.</p>
-        <p class="small muted">Se usa para que los jugadores puedan pedir un enlace si han olvidado la contraseña («¿Has olvidado la contraseña?» al entrar).</p>
+        <p class="small muted">Se usa para los correos de crear cuenta y de entrar (enlace + código, sin contraseñas).</p>
         <p><a class="btn small ghost" href="/admin/bandeja">Ver el correo recibido</a></p>
         <form method="post" action="/admin/correo/prueba" class="addone"><input type="email" name="to" required placeholder="Manda un correo de prueba a…" value="${req.user && req.user.email ? req.user.email : ''}"><button class="btn">Enviar prueba</button></form>`
       : html`<p>Sin configurar. Pon en el <code>.env</code> del servidor <code>SMTP_HOST</code>, <code>SMTP_PORT</code> (465), <code>SMTP_USER</code>, <code>SMTP_PASS</code> y <code>MAIL_FROM</code>, y reinicia. Mientras tanto, los jugadores que olviden la contraseña la piden en la tienda (enlace desde Cuentas web).</p>`}
@@ -137,7 +137,7 @@ r.post('/correo/prueba', auth.requireAdmin, async (req, res) => {
   try {
     const { absUrl } = require('../views/html');
     const m = require('../mailtpl').build({ base: absUrl(req, ''), title: 'El correo funciona', preheader: 'Prueba de correo de la web de torneos.',
-      paras: ['Si lees esto, la web ya puede enviar correos: por ejemplo, el enlace para cambiar la contraseña cuando a alguien se le olvida.'],
+      paras: ['Si lees esto, la web ya puede enviar correos: los de confirmar la cuenta y los enlaces para entrar.'],
       button: { label: 'Abrir la web', url: absUrl(req, '/') }, after: ['Este correo es solo una prueba enviada desde el panel de administración.'] });
     await require('../mailer').send({ to: String(req.body.to || '').trim().slice(0, 120), subject: 'Prueba de correo · MoguDeck', text: m.text, html: m.html });
     back(res, '/admin/correo', 'Correo de prueba enviado');
