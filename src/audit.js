@@ -96,7 +96,7 @@ const ROUTES = [
   [/\/comunidad\/momento\/\d+\/(\w+)$/, m => `Momento: ${ST[m[1]] || m[1]}`], [/\/comunidad\/casual\/\d+\/borrar$/, 'Borrar partida casual'], [/\/comunidad\/lfg\/\d+\/cancelar$/, 'Cancelar quedada'],
   [/\/sorteo\/nuevo$/, 'Crear sorteo'], [/\/sorteo\/tickets$/, 'Dar o quitar tickets'], [/\/sorteo\/\d+\/tickets$/, 'Dar o quitar tickets'], [/\/sorteo\/\d+\/girar$/, 'Girar la ruleta'], [/\/sorteo\/\d+\/config$/, 'Configurar sorteo'],
   [/\/sorteo\/\d+\/persona$/, 'Añadir persona al sorteo'], [/\/sorteo\/\d+\/recalcular$/, 'Recalcular tickets'], [/\/sorteo\/\d+\/reiniciar$/, 'Empezar el sorteo de cero'], [/\/sorteo\/\d+\/piedad$/, 'Activar Piedad acumulativa'], [/\/sorteo\/\d+\/deshacer$/, 'Deshacer tirada'], [/\/sorteo\/\d+\/borrar$/, 'Borrar sorteo'],
-  [/\/bandeja\/enviar$/, 'Enviar correo'], [/\/bandeja\/\d+\/borrar$/, 'Borrar correo'], [/\/bandeja\/firma$/, 'Guardar firma'], [/\/bandeja\/respuestas\/\d+\/borrar$/, 'Borrar respuesta rápida'], [/\/bandeja\/respuestas$/, 'Guardar respuestas rápidas'],
+  [/\/papelera\/\d+\/restaurar$/, 'Restaurar o deshacer desde la papelera'], [/\/bandeja\/\d+\/recuperar$/, 'Recuperar correo de la papelera'], [/\/bandeja\/enviar$/, 'Enviar correo'], [/\/bandeja\/\d+\/borrar$/, 'Borrar correo'], [/\/bandeja\/firma$/, 'Guardar firma'], [/\/bandeja\/respuestas\/\d+\/borrar$/, 'Borrar respuesta rápida'], [/\/bandeja\/respuestas$/, 'Guardar respuestas rápidas'],
   [/\/correo\/prueba$/, 'Enviar correo de prueba'], [/^\/admin\/copias/, 'Copia de seguridad'], [/^\/admin\/sync$/, 'Sincronizar ahora'],
   [/\/cuentas\/solicitud\/\d+\/aprobar$/, 'Aprobar unión de ficha'], [/\/cuentas\/solicitud\/\d+\/rechazar$/, 'Rechazar unión de ficha'], [/\/cuentas\/\d+\/clave$/, 'Generar enlace de acceso'], [/\/cuentas\/\d+\/nueva-clave$/, 'Poner contraseña'],
   [/\/cuentas\/\d+\/sesiones$/, 'Cerrar sus sesiones'], [/\/cuentas\/\d+\/unir$/, 'Unir cuenta con ficha'], [/\/cuentas\/\d+\/desunir$/, 'Quitar unión con ficha'], [/\/cuentas\/\d+\/datos$/, 'Editar datos'], [/\/cuentas\/\d+\/borrar$/, 'Borrar cuenta'], [/\/cuentas\/\d+\/mazos/, 'Editar mazo'],
@@ -118,7 +118,7 @@ function actionOf(p) {
   const l = ACT[last] || ACT[segs[segs.length - 2]] || last;
   return l.charAt(0).toUpperCase() + l.slice(1);
 }
-const AREA = { vincular: 'Jugadores', cuentas: 'Cuentas', jugadores: 'Jugadores', comunidad: 'Comunidad', sorteo: 'Sorteos', bandeja: 'Correo', correo: 'Correo', liga: 'Ligas', plantillas: 'Plantillas',
+const AREA = { papelera: 'Papelera', vincular: 'Jugadores', cuentas: 'Cuentas', jugadores: 'Jugadores', comunidad: 'Comunidad', sorteo: 'Sorteos', bandeja: 'Correo', correo: 'Correo', liga: 'Ligas', plantillas: 'Plantillas',
   prestamos: 'Préstamos', usuarios: 'Usuarios del admin', copias: 'Copias de seguridad', sync: 'Sincronización', meta: 'Meta', precios: 'Precios', nombres: 'Jugadores', cambios: 'Cambios', calendario: 'Calendario', momentos: 'Comunidad', 'valor-mazo': 'Mazos' };
 // Lo enviado, en claro: solo campos con nombre conocido; las fichas de jugador se cambian por su nombre
 const PARAM = { person_key: 'Jugador', key: 'Ficha', a: 'Ficha', b: 'Con', src: 'Ficha', dst: 'De', note: 'Nota', reason: 'Motivo', random: 'Al azar', phase: 'Fase', n: 'Tickets', tickets: 'Tickets', amount: 'Cantidad',

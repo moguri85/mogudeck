@@ -53,10 +53,10 @@ app.use((req, res, next) => {
     const url = String(b === undefined ? a : b);
     if (/^https?:/i.test(url)) return res.json({ ok: true, msg: null, redirect: url });
     const u = new URL(url, 'http://x');
-    const ok = u.searchParams.get('ok'), err = u.searchParams.get('err');
-    u.searchParams.delete('ok'); u.searchParams.delete('err');
+    const ok = u.searchParams.get('ok'), err = u.searchParams.get('err'), undo = u.searchParams.get('undo');
+    u.searchParams.delete('ok'); u.searchParams.delete('err'); u.searchParams.delete('undo');
     res.set('Cache-Control', 'no-store');
-    return res.json({ ok: !err, msg: err || ok || null, redirect: B + u.pathname + u.search + u.hash });
+    return res.json({ ok: !err, msg: err || ok || null, undo: !err && /^\d+$/.test(undo || '') ? Number(undo) : null, redirect: B + u.pathname + u.search + u.hash });
   };
   const send = res.send.bind(res);
   res.send = body => {

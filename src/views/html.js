@@ -121,6 +121,7 @@ const NAV = [
   { g: 'Informes', items: [
     ['/admin/caja', 'Caja', 'staff', 'cash'],
     ['/admin/auditoria', 'Auditoría', 'staff'],
+    ['/admin/papelera', 'Papelera', 'staff'],
   ] },
   { g: 'Sistema', items: [
     ['/admin/ajustes', 'Ajustes', 'admin'],
@@ -179,7 +180,7 @@ function adminPage(req, title, body, { extraHead = '', flash = null } = {}) {
 <div class="shell">
 <aside class="sidenav">${sideNav(user, s, active)}</aside>
 <main class="content">
-${f ? html`<div class="flash ${req.query.err ? 'err' : ''}">${f}</div>` : ''}
+${f ? html`<div class="flash ${req.query.err ? 'err' : ''}">${f}${!req.query.err && /^\d+$/.test(String(req.query.undo || '')) ? html` <form method="post" action="/admin/papelera/${req.query.undo}/restaurar" class="inline undoform"><input type="hidden" name="volver" value="${path}"><button class="btn small ghost">Deshacer</button></form>` : ''}</div>` : ''}
 <h1>${title}</h1>
 ${body}
 </main></div>

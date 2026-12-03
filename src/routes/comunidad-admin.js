@@ -11,6 +11,7 @@ const { html, adminPage, fmtDay } = require('../views/html');
 
 const r = express.Router();
 const send = (res, body) => res.send(String(body));
+const T = require('../trash');
 const back = (res, url, msg, err = false) => { const [u, h] = String(url).split('#'); res.redirect(u + (u.includes('?') ? '&' : '?') + (err ? 'err=' : 'ok=') + encodeURIComponent(msg) + (h ? '#' + h : '')); };
 const gShort = g => (g === 'commander' ? 'Commander' : melee.gameInfo(g).short);
 const STB = { pending: 'La propone un jugador', active: 'Activa', claimed: 'Cobrada · falta entregar', delivered: 'Entregada', cancelled: 'Cancelada', expired: 'Caducada' };
@@ -112,11 +113,21 @@ r.get('/comunidad', (req, res) => {
 const SPX = () => require('../specials');
 r.post('/comunidad/especial', (req, res) => { try { SPX().save(req.body); back(res, '/admin/comunidad#especiales', 'Insignia creada'); } catch (e) { back(res, '/admin/comunidad#especiales', e.message, true); } });
 r.post('/comunidad/especial/:id', (req, res) => { try { SPX().save(req.body, Number(req.params.id)); back(res, '/admin/comunidad#especiales', 'Guardada'); } catch (e) { back(res, '/admin/comunidad#especiales', e.message, true); } });
-r.post('/comunidad/especial/:id/borrar', (req, res) => { SPX().remove(Number(req.params.id)); back(res, '/admin/comunidad#especiales', 'Insignia borrada'); });
+r.post('/comunidad/especial/:id/borrar', (req, res) => {
+  const b = SPX().get(Number(req.params.id)) || {};
+  const u = T.removeWith(`Insignia «${b.name || req.params.id}»`, [{ table: 'special_badges', where: 'id = ?', params: [Number(req.params.id)], deep: true }], () => SPX().remove(Number(req.params.id)), { by: (req.user && req.user.username), area: 'Comunidad', href: '/admin/comunidad#especiales' });
+  back(res, T.withUndo('/admin/comunidad#especiales', u), 'Insignia borrada');
+});
 r.post('/comunidad/especial/:id/dar', (req, res) => { try { SPX().award(Number(req.params.id), req.body.person_key, req.body.note, req.user && req.user.username); back(res, '/admin/comunidad#especiales', 'Insignia dada'); } catch (e) { back(res, '/admin/comunidad#especiales', e.message, true); } });
-r.post('/comunidad/especial/:id/quitar', (req, res) => { SPX().revoke(Number(req.params.id), req.body.person_key); back(res, '/admin/comunidad#especiales', 'Insignia quitada'); });
-r.post('/comunidad/casual/:id/borrar', (req, res) => { CA.deleteGame(Number(req.params.id)); badges.invalidate && badges.invalidate(); back(res, '/admin/comunidad#liga-casual', 'Partida borrada'); });
-r.post('/comunidad/lfg/:id/cancelar', (req, res) => { CA.lfgCancel(Number(req.params.id), null, true); back(res, '/admin/comunidad', 'Quedada cancelada'); });
+r.post('/comunidad/especial/:id/quitar', (req, res) => { req.trashId = T.removeWith('Insignia quitada a un jugador', [{ table: 'special_awards', where: 'badge_id = ? AND person_key = ?', params: [Number(req.params.id), String(req.body.person_key || '')] }], () => {}, { by: (req.user && req.user.username), area: 'Comunidad', href: '/admin/comunidad#especiales' }); SPX().revoke(Number(req.params.id), req.body.person_key); back(res, T.withUndo('/admin/comunidad#especiales', req.trashId), 'Insignia quitada'); });
+r.post('/comunidad/casual/:id/borrar', (req, res) => {
+  const u = T.removeWith('Partida de la liga casual', [{ table: 'casual_games', where: 'id = ?', params: [Number(req.params.id)], deep: true }], () => CA.deleteGame(Number(req.params.id)), { by: (req.user && req.user.username), area: 'Comunidad', href: '/admin/comunidad#liga-casual' });
+  badges.invalidate && badges.invalidate(); back(res, T.withUndo('/admin/comunidad#liga-casual', u), 'Partida borrada');
+});
+r.post('/comunidad/lfg/:id/cancelar', (req, res) => {
+  const u = T.keep('deshacer', 'Quedada cancelada', [{ table: 'lfg', where: 'id = ?', params: [Number(req.params.id)] }], { by: (req.user && req.user.username), area: 'Comunidad', href: '/admin/comunidad' });
+  CA.lfgCancel(Number(req.params.id), null, true); back(res, T.withUndo('/admin/comunidad', u), 'Quedada cancelada');
+});
 r.post('/comunidad/recompensa', (req, res) => {
   try { K.addBounty(req.body, req.user.username); badges.invalidate(); back(res, '/admin/comunidad#recompensas', 'Recompensa puesta'); }
   catch (e) { back(res, '/admin/comunidad#recompensas', e.message, true); }

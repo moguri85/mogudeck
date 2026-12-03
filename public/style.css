@@ -2433,3 +2433,7 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .rwlist dt { font-weight: 700; color: #f47700; } .rwlist dd { margin: 0; } .rwextra { margin: 10px 0 0; white-space: pre-line; }
 @media (max-width: 520px) { .rwlist div { grid-template-columns: 1fr; gap: 0; } }
 .rwset { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; } .rwset .full { grid-column: 1 / -1; } @media (max-width: 600px) { .rwset { grid-template-columns: 1fr; } }
+.xtoast.undo { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.xtoast button { background: #f47700; color: #111; border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
+.flash .undoform { margin-left: 10px; } .ptabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; } .ptabs a { padding: 6px 12px; border-radius: 999px; background: #f2f2f2; text-decoration: none; color: inherit; }
+.ptabs a.on { background: #f47700; color: #111; font-weight: 700; } .ptbl tr.dim td { opacity: .55; }

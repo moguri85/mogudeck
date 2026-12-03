@@ -132,4 +132,4 @@ function personScore(a, b) {
   return best;
 }
 
-module.exports = { resolve, link, unlink, markNotSame, forgetNotSame, isNotSame, links, info, saveInfo, norm, score, personScore, pairKey };
+module.exports = { invalidate, resolve, link, unlink, markNotSame, forgetNotSame, isNotSame, links, info, saveInfo, norm, score, personScore, pairKey };

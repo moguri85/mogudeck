@@ -125,6 +125,12 @@ r.get('/sorteo/:id(\\d+)/pantalla', (req, res) => {
   const { head } = require('../views/html'), { settings } = require('../db');
   res.send(String(html`${head(v.title, settings())}<body class="rfbody"><div id="rf" data-id="${v.id}" data-staff="1"></div><script src="/static/sorteo.js"></script></body></html>`));
 });
-r.post('/sorteo/:id(\\d+)/borrar', (req, res) => { const rf = RF.get(Number(req.params.id)); RF.remove(Number(req.params.id)); const s = rf && RF.source(rf.ref); res.redirect(s && s.href ? s.href : '/admin/sorteo'); });
+r.post('/sorteo/:id(\\d+)/borrar', (req, res) => {
+  const id = Number(req.params.id), rf = RF.get(id); if (!rf) return res.redirect('/admin/sorteo');
+  const T = require('../trash'), s = RF.source(rf.ref), to = s && s.href ? s.href : '/admin/sorteo';
+  const u = T.removeWith(`«${rf.title}»`, [{ table: 'raffles', where: 'id = ?', params: [id], deep: true }, { table: 'ticket_ledger', where: 'raffle_id = ?', params: [id] }], () => RF.remove(id),
+    { by: req.user && req.user.username, area: 'Sorteos', href: `/admin/sorteo/${id}` });
+  const w = T.withUndo(to, u); res.redirect(w + (w.includes('?') ? '&' : '?') + 'ok=' + encodeURIComponent('Sorteo borrado'));
+});
 
 module.exports = r;

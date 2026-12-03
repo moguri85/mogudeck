@@ -11,13 +11,27 @@
 
   // ---- Aviso abajo ----
   let tw = null, tt = null;
-  function toast(msg, err) {
+  function toast(msg, err, undo) {
     if (!msg) return;
     if (!tw) { tw = document.createElement('div'); tw.className = 'xtoast'; tw.setAttribute('role', 'status'); tw.setAttribute('aria-live', 'polite'); document.body.appendChild(tw); }
-    tw.textContent = msg; tw.className = 'xtoast on' + (err ? ' err' : '');
-    clearTimeout(tt); tt = setTimeout(() => { tw.className = 'xtoast' + (err ? ' err' : ''); }, err ? 6000 : 3200);
+    tw.textContent = msg; tw.className = 'xtoast on' + (err ? ' err' : '') + (undo ? ' undo' : '');
+    if (undo) {
+      // Botón «Deshacer»: vuelve a como estaba (Papelera) y recarga lo que se ve
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Deshacer';
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const r = await fetch(`${B}/admin/papelera/${undo}/restaurar`, { method: 'POST', body: new URLSearchParams({ volver: clean(location.href).pathname.slice(B.length) }), credentials: 'same-origin', headers: { 'X-Fetch': '1', Accept: 'application/json' } });
+          const j = await r.json();
+          toast(j.msg || 'Deshecho', j.ok === false);
+          if (j.ok !== false) await refresh(clean(location.href).href);
+        } catch (e) { location.reload(); }
+      };
+      tw.appendChild(b);
+    }
+    clearTimeout(tt); tt = setTimeout(() => { tw.className = 'xtoast' + (err ? ' err' : ''); }, err ? 6000 : undo ? 9000 : 3200);
   }
-  const clean = u => { const x = new URL(u, location.href); x.searchParams.delete('ok'); x.searchParams.delete('err'); return x; };
+  const clean = u => { const x = new URL(u, location.href); x.searchParams.delete('ok'); x.searchParams.delete('err'); x.searchParams.delete('undo'); return x; };
 
   // ---- Actualizar la página con lo nuevo ----
   const dirty = el => {
@@ -94,16 +108,16 @@
     sending = false; f.classList.remove('sending'); if (sub) sub.disabled = false;
     if (!j || j.fallback) { classic(f, sub); return; }
     const err = j.ok === false || !!j.error;
-    toast(j.msg || j.error || (j.draw && j.draw.name ? `Le toca a ${j.draw.name}` : err ? 'No se pudo guardar' : 'Guardado'), err);
+    toast(j.msg || j.error || (j.draw && j.draw.name ? `Le toca a ${j.draw.name}` : err ? 'No se pudo guardar' : 'Guardado'), err, j.undo);
     try {
       if (j.redirect) {
         const u = clean(j.redirect);
-        if (u.pathname !== location.pathname) { if (j.msg) u.searchParams.set(err ? 'err' : 'ok', j.msg); location.href = u.href; return; }
+        if (u.pathname !== location.pathname) { if (j.msg) u.searchParams.set(err ? 'err' : 'ok', j.msg); if (j.undo) u.searchParams.set('undo', j.undo); location.href = u.href; return; }
         history.replaceState(history.state, '', u.pathname + u.search + location.hash);
         await refresh(u.pathname + u.search, f);
       } else await refresh(clean(location.href).href, f);
     } catch (e2) { location.reload(); }
   });
   // Quitar ?ok= / ?err= de la dirección tras una carga normal (para que al refrescar no vuelva a salir el aviso)
-  if (/[?&](ok|err)=/.test(location.search)) history.replaceState(history.state, '', clean(location.href).href);
+  if (/[?&](ok|err|undo)=/.test(location.search)) history.replaceState(history.state, '', clean(location.href).href);
 })();

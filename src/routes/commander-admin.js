@@ -13,6 +13,7 @@ const { html, raw, json, fmtDate, money, toCents, adminPage, absUrl, head } = re
 
 const r = express.Router();
 const send = (res, page) => res.send(String(page));
+const T = require('../trash');
 const back = (res, url, msg, err = false) => { const [u, h] = String(url).split('#'); res.redirect(u + (u.includes('?') ? '&' : '?') + (err ? 'err=' : 'ok=') + encodeURIComponent(msg) + (h ? '#' + h : '')); };
 
 function loadEv(req, res) {
@@ -558,6 +559,7 @@ r.get('/:id', (req, res) => {
 
 r.post('/:id/ajustes', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
+  const ver = T.keep('version', `Configuración de «${ev.name}» antes de guardar`, [{ table: 'cmd_events', where: 'id = ?', params: [ev.id] }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
   db.prepare(`UPDATE cmd_events SET name=?, start_date=?, melee_tournament_id=?, rounds_planned=?, round_minutes=?, draw_points=?,
     three_pods=?, tiebreak=?, final_top4=?, price_cents=?, public=?, info=?, self_report=?, budget_cents=?, budget_ex_basics=?, budget_ex_commander=?, budget_lock=?,
     scoring=?, pts_win4=?, pts_win3=?, pts_loss=?, pts_places=?, bracket_max=?, legal_check=?, self_signup=?, max_players=? WHERE id = ?`).run(...eventParams(req.body), ev.id);
@@ -565,7 +567,7 @@ r.post('/:id/ajustes', (req, res) => {
   require('../rewards').save(ev.id, req.body);
   const up = C.promoteWaitlist(ev.id);
   if (up.length) notifyPromoted(req, C.getEvent(ev.id), up);
-  back(res, req.query.volver === 'lista' ? '/admin/commander' : base(ev), 'Guardado');
+  back(res, T.withUndo(req.query.volver === 'lista' ? '/admin/commander' : base(ev), ver), 'Guardado');
 });
 
 r.post('/:id/jugadores', (req, res) => {
@@ -687,8 +689,9 @@ r.post('/:id/pareja/quitar', (req, res) => {
 r.post('/:id/pareja/auto', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   try {
+    const u = T.keep('deshacer', `Parejas automáticas en «${ev.name}»`, [{ table: 'cmd_players', where: 'event_id = ?', params: [ev.id] }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) + '#parejas' });
     const made = C.autoMates(ev.id, { random: !!req.body.random });
-    back(res, base(ev) + '#parejas', made.length ? `${made.length} pareja(s): ${made.map(([a, b]) => `${a.name} y ${b.name}`).join(', ')}` : 'No había nadie más que juntar', !made.length);
+    back(res, T.withUndo(base(ev) + '#parejas', made.length ? u : null), made.length ? `${made.length} pareja(s): ${made.map(([a, b]) => `${a.name} y ${b.name}`).join(', ')}` : 'No había nadie más que juntar', !made.length);
   } catch (e) { back(res, base(ev) + '#parejas', e.message, true); }
 });
 
@@ -703,15 +706,19 @@ r.post('/:id/jugadores/:pid/liberar', (req, res) => {
 r.post('/:id/jugadores/:pid/limpiar', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   const p = loadP(req, ev); if (!p) return back(res, base(ev), 'Jugador no encontrado', true);
+  const u = T.keep('deshacer', `Comandante y mazo de ${p.name} (antes de borrarlos)`, [{ table: 'cmd_players', where: 'id = ?', params: [p.id] },
+    { table: 'cmd_pods', where: 'proposed_by = ? AND reported = 0', params: [p.id] }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
   C.clearPlayerData(ev.id, p.id); C.activity(ev.id, p.id, 'tienda', `comandante y mazo borrados por ${req.user.username}`, null);
-  back(res, base(ev), `Borrados el comandante y el mazo de ${p.name}`);
+  back(res, T.withUndo(base(ev), u), `Borrados el comandante y el mazo de ${p.name}`);
 });
 r.post('/:id/jugadores/:pid/resetear', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   const p = loadP(req, ev); if (!p) return back(res, base(ev), 'Jugador no encontrado', true);
+  const u = T.keep('deshacer', `Móvil, comandante y mazo de ${p.name} (antes de borrarlos)`, [{ table: 'cmd_players', where: 'id = ?', params: [p.id] },
+    { table: 'cmd_pods', where: 'proposed_by = ? AND reported = 0', params: [p.id] }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
   C.releasePhone(ev.id, p.id); C.clearPlayerData(ev.id, p.id);
   C.activity(ev.id, p.id, 'tienda', `móvil liberado y datos borrados por ${req.user.username}`, null);
-  back(res, base(ev), `${p.name}: móvil liberado y datos borrados`);
+  back(res, T.withUndo(base(ev), u), `${p.name}: móvil liberado y datos borrados`);
 });
 r.post('/:id/jugadores/:pid/llegada', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
@@ -721,7 +728,10 @@ r.post('/:id/jugadores/:pid/llegada', (req, res) => {
 });
 r.post('/:id/checkin/drop', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
-  try { const n = C.dropAbsent(ev.id); back(res, base(ev), `${n} jugador(es) sin check-in pasan a drop`); } catch (e) { back(res, base(ev), e.message, true); }
+  try {
+    const u = T.keep('deshacer', `Drop a los que no hicieron check-in en «${ev.name}»`, [{ table: 'cmd_players', where: 'event_id = ? AND dropped_round IS NULL AND checked_in_at IS NULL', params: [ev.id] }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
+    const n = C.dropAbsent(ev.id); back(res, T.withUndo(base(ev), n ? u : null), `${n} jugador(es) sin check-in pasan a drop`);
+  } catch (e) { back(res, base(ev), e.message, true); }
 });
 r.get('/:id/checkin-qr', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
@@ -745,9 +755,11 @@ r.post('/:id/jugadores/:pid/borrar', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   const used = db.prepare('SELECT 1 FROM cmd_seats WHERE player_id = ?').get(Number(req.params.pid));
   if (used) return back(res, base(ev), 'Ya ha jugado: usa Drop', true);
-  db.prepare('DELETE FROM cmd_players WHERE id = ? AND event_id = ?').run(Number(req.params.pid), ev.id);
+  const pl = db.prepare('SELECT name FROM cmd_players WHERE id = ?').get(Number(req.params.pid)) || {};
+  req.trashId = T.removeWith(`${pl.name || 'Jugador'} en «${ev.name}»`, [{ table: 'cmd_players', where: 'id = ? AND event_id = ?', params: [Number(req.params.pid), ev.id], deep: true }],
+    () => db.prepare('DELETE FROM cmd_players WHERE id = ? AND event_id = ?').run(Number(req.params.pid), ev.id), { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
   if (ev.status === 'setup') { const up = C.promoteWaitlist(ev.id); if (up.length) notifyPromoted(req, ev, up).catch(() => {}); }
-  back(res, base(ev), 'Jugador quitado');
+  back(res, T.withUndo(base(ev), req.trashId), 'Jugador quitado');
 });
 
 r.post('/:id/jugadores/:pid/datos', (req, res) => {
@@ -780,8 +792,10 @@ r.post('/:id/espera/:pid/subir', (req, res) => {
 });
 r.post('/:id/espera/:pid/quitar', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
-  db.prepare('DELETE FROM cmd_players WHERE id = ? AND event_id = ? AND waitlist = 1').run(Number(req.params.pid), ev.id);
-  back(res, base(ev), 'Quitado de la lista de espera');
+  const pl = db.prepare('SELECT name FROM cmd_players WHERE id = ? AND event_id = ? AND waitlist = 1').get(Number(req.params.pid), ev.id) || {};
+  const u = T.removeWith(`${pl.name || 'Jugador'} de la lista de espera de «${ev.name}»`, [{ table: 'cmd_players', where: 'id = ? AND event_id = ? AND waitlist = 1', params: [Number(req.params.pid), ev.id], deep: true }],
+    () => db.prepare('DELETE FROM cmd_players WHERE id = ? AND event_id = ? AND waitlist = 1').run(Number(req.params.pid), ev.id), { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
+  back(res, T.withUndo(base(ev), u), 'Quitado de la lista de espera');
 });
 
 r.post('/:id/emparejar', async (req, res) => {
@@ -857,8 +871,11 @@ r.post('/:id/confirmar-todas', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   const cur = C.currentRound(ev.id);
   const list = cur ? db.prepare('SELECT id FROM cmd_pods WHERE round_id = ? AND reported = 0 AND proposed_at IS NOT NULL').all(cur.id) : [];
+  const ids = list.map(p => p.id), qs = ids.map(() => '?').join(',');
+  const u = ids.length ? T.keep('deshacer', `Confirmar ${ids.length} resultado(s) propuestos en «${ev.name}»`, [{ table: 'cmd_pods', where: `id IN (${qs})`, params: ids },
+    { table: 'cmd_seats', where: `pod_id IN (${qs})`, params: ids }, { table: 'cmd_kills', where: `pod_id IN (${qs})`, params: ids }], { by: (req.user && req.user.username), area: 'Commander', href: base(ev) }) : null;
   for (const p of list) C.confirmProposal(p.id);
-  back(res, base(ev), `${list.length} resultados confirmados`);
+  back(res, T.withUndo(base(ev), u), `${list.length} resultados confirmados`);
 });
 
 r.post('/:id/jugadores/:pid/mazo', (req, res) => {
@@ -939,8 +956,9 @@ r.post('/:id/premio', (req, res) => {
 });
 r.post('/:id/premio/:pid/borrar', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
-  db.prepare('DELETE FROM prizes WHERE id = ? AND cmd_event_id = ?').run(Number(req.params.pid), ev.id);
-  res.redirect(base(ev));
+  const u = T.removeWith(`Premio apuntado en «${ev.name}»`, [{ table: 'prizes', where: 'id = ? AND cmd_event_id = ?', params: [Number(req.params.pid), ev.id] }],
+    () => db.prepare('DELETE FROM prizes WHERE id = ? AND cmd_event_id = ?').run(Number(req.params.pid), ev.id), { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
+  back(res, T.withUndo(base(ev), u), 'Premio borrado');
 });
 
 r.post('/:id/cambiar', (req, res) => {
@@ -1014,8 +1032,9 @@ r.post('/:id/reabrir', (req, res) => {
 });
 r.post('/:id/borrar', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
-  db.prepare('DELETE FROM cmd_events WHERE id = ?').run(ev.id);
-  back(res, '/admin/commander', 'Evento borrado');
+  const u = T.removeWith(`Torneo «${ev.name}»`, [{ table: 'cmd_events', where: 'id = ?', params: [ev.id], deep: true }, { table: 'prizes', where: 'cmd_event_id = ?', params: [ev.id] }],
+    () => db.prepare('DELETE FROM cmd_events WHERE id = ?').run(ev.id), { by: (req.user && req.user.username), area: 'Commander', href: base(ev) });
+  back(res, T.withUndo('/admin/commander', u), 'Evento borrado');
 });
 
 // Hoja imprimible de mesas de la ronda actual (y clasificación)

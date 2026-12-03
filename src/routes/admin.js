@@ -27,6 +27,7 @@ const logoGlow = 'radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--g
 
 const r = express.Router();
 const send = (res, page) => res.send(String(page));
+const T = require('../trash');
 const back = (res, url, msg, err = false) => { const [u, h] = String(url).split('#'); res.redirect(u + (u.includes('?') ? '&' : '?') + (err ? 'err=' : 'ok=') + encodeURIComponent(msg) + (h ? '#' + h : '')); };
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -66,6 +67,7 @@ r.use('/', require('./magic-admin'));
 r.use('/', require('./auditoria-admin'));
 r.use('/', require('./sorteo-admin'));
 r.use('/', require('./bandeja-admin'));
+r.use('/', require('./papelera-admin'));
 
 // ---------------- Inicio ----------------
 r.get('/', (req, res) => {
@@ -421,8 +423,9 @@ r.post('/torneos/:id/premio', (req, res) => {
   res.redirect(`/admin/torneos/${t.id}`);
 });
 r.post('/torneos/:id/premio/:pid/borrar', (req, res) => {
-  db.prepare('DELETE FROM prizes WHERE id = ? AND tournament_id = ?').run(Number(req.params.pid), Number(req.params.id));
-  res.redirect(`/admin/torneos/${req.params.id}`);
+  const u = T.removeWith('Premio apuntado', [{ table: 'prizes', where: 'id = ? AND tournament_id = ?', params: [Number(req.params.pid), Number(req.params.id)] }],
+    () => db.prepare('DELETE FROM prizes WHERE id = ? AND tournament_id = ?').run(Number(req.params.pid), Number(req.params.id)), { by: (req.user && req.user.username), area: 'Torneos', href: `/admin/torneos/${req.params.id}` });
+  back(res, T.withUndo(`/admin/torneos/${req.params.id}`, u), 'Premio borrado');
 });
 
 // Cartel imprimible
@@ -526,8 +529,10 @@ r.post('/plantillas/:id', (req, res) => {
   back(res, '/admin/plantillas', 'Plantilla guardada');
 });
 r.post('/plantillas/:id/borrar', (req, res) => {
-  db.prepare('DELETE FROM templates WHERE id = ?').run(Number(req.params.id));
-  back(res, '/admin/plantillas', 'Plantilla borrada');
+  const t = db.prepare('SELECT name FROM templates WHERE id = ?').get(Number(req.params.id)) || {};
+  const u = T.removeWith(`Plantilla «${t.name || req.params.id}»`, [{ table: 'templates', where: 'id = ?', params: [Number(req.params.id)], deep: true }],
+    () => db.prepare('DELETE FROM templates WHERE id = ?').run(Number(req.params.id)), { by: (req.user && req.user.username), area: 'Plantillas', href: '/admin/plantillas' });
+  back(res, T.withUndo('/admin/plantillas', u), 'Plantilla borrada');
 });
 
 // ---------------- QR y mesas ----------------
@@ -647,8 +652,10 @@ r.post('/liga/:id/toggle/:tid', (req, res) => {
   res.redirect(`/admin/liga/${sid}`);
 });
 r.post('/liga/:id/borrar', (req, res) => {
-  db.prepare('DELETE FROM seasons WHERE id = ?').run(Number(req.params.id));
-  back(res, '/admin/liga', 'Liga borrada');
+  const t = db.prepare('SELECT name FROM seasons WHERE id = ?').get(Number(req.params.id)) || {};
+  const u = T.removeWith(`Liga «${t.name || req.params.id}»`, [{ table: 'seasons', where: 'id = ?', params: [Number(req.params.id)], deep: true }],
+    () => db.prepare('DELETE FROM seasons WHERE id = ?').run(Number(req.params.id)), { by: (req.user && req.user.username), area: 'Ligas', href: '/admin/liga' });
+  back(res, T.withUndo('/admin/liga', u), 'Liga borrada');
 });
 
 // ---------------- Jugadores ----------------
@@ -850,7 +857,13 @@ r.post('/cuentas/:id/unir', (req, res) => {
     back(res, `/admin/cuentas/${acc.id}`, `${acc.name}: ficha unida`);
   } catch (e) { back(res, `/admin/cuentas/${acc.id}`, e.message, true); }
 });
-r.post('/cuentas/:id/borrar', (req, res) => { A.remove(Number(req.params.id)); back(res, '/admin/cuentas', 'Cuenta borrada'); });
+r.post('/cuentas/:id/borrar', (req, res) => {
+  const id = Number(req.params.id), acc = A.get(id); if (!acc) return back(res, '/admin/cuentas', 'Cuenta no encontrada', true);
+  const u = T.removeWith(`Cuenta de ${acc.nick || acc.name} (${acc.email})`, [{ table: 'accounts', where: 'id = ?', params: [id], deep: true },
+    { table: 'person_alias', where: 'src = ?', params: ['a:' + id] }, { table: 'cmd_players', where: 'account_id = ?', params: [id] }, { table: 'badges_seen', where: 'account_id = ?', params: [id] }],
+  () => A.remove(id), { by: (req.user && req.user.username), area: 'Cuentas', href: `/admin/cuentas/${id}` });
+  back(res, T.withUndo('/admin/cuentas', u), 'Cuenta borrada');
+});
 
 // Ficha de una cuenta: el staff puede cambiarlo todo
 r.get('/cuentas/:id', (req, res) => {
@@ -1209,6 +1222,8 @@ r.get('/ajustes', auth.requireAdmin, (req, res) => {
       </form>`)}</div></section></div>`));
 });
 r.post('/ajustes', auth.requireAdmin, (req, res) => {
+  const ver = T.keep('version', 'Ajustes antes de guardar', [{ table: 'settings', where: '1' }], { by: (req.user && req.user.username), area: 'Ajustes', href: '/admin/ajustes' });
+  req.trashVersion = ver;
   const checks = ['show_real_names', 'notify_new', 'notify_rounds', 'notify_final', 'feature_prizes', 'feature_cash', 'feature_profiles', 'feature_meta', 'show_game_img',
     'feature_badges', 'feature_porra', 'feature_bounties', 'feature_trades', 'feature_loans', 'feature_moments', 'feature_lfg', 'feature_casual_league', 'feature_calendar', 'feature_riftbound', 'feature_eventlink'];
   // Cada pestaña (o el interruptor de otra página) manda la lista de casillas que lleva: solo se tocan esas
@@ -1219,7 +1234,7 @@ r.post('/ajustes', auth.requireAdmin, (req, res) => {
   }
   if (mine.includes('feature_eventlink')) { try { require('../eventlink').visibility(); } catch (e) { /* opcional */ } }
   const to = String(req.body._back || '');
-  back(res, /^\/admin\/[\w\/#=.-]*$/.test(to) ? to : '/admin/ajustes', 'Guardado');
+  back(res, T.withUndo(/^\/admin\/[\w\/#=.-]*$/.test(to) ? to : '/admin/ajustes', req.trashVersion), 'Guardado');
 });
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -1316,8 +1331,10 @@ r.post('/usuarios/:id/clave', auth.requireAdmin, (req, res) => {
 });
 r.post('/usuarios/:id/borrar', auth.requireAdmin, (req, res) => {
   if (Number(req.params.id) === req.user.id) return back(res, '/admin/usuarios', 'No puedes borrarte a ti mismo', true);
-  db.prepare('DELETE FROM users WHERE id = ?').run(Number(req.params.id));
-  back(res, '/admin/usuarios', 'Usuario borrado');
+  const t = db.prepare('SELECT username FROM users WHERE id = ?').get(Number(req.params.id)) || {};
+  const u = T.removeWith(`Usuario del admin «${t.username || req.params.id}»`, [{ table: 'users', where: 'id = ?', params: [Number(req.params.id)], deep: true }],
+    () => db.prepare('DELETE FROM users WHERE id = ?').run(Number(req.params.id)), { by: (req.user && req.user.username), area: 'Usuarios del admin', href: '/admin/usuarios' });
+  back(res, T.withUndo('/admin/usuarios', u), 'Usuario borrado');
 });
 
 module.exports = r;

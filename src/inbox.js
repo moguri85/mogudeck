@@ -10,8 +10,15 @@ const enabled = () => { const c = cfg(); return !!(c.host && c.user && c.pass); 
 
 // Carpetas: 'inbox' (entrada) o 'sent' (enviados, la que el servidor marca como \\Sent)
 async function folderPath(client, folder) {
-  if (folder !== 'sent') return 'INBOX';
+  if (folder !== 'sent' && folder !== 'trash') return 'INBOX';
   const boxes = await client.list();
+  if (folder === 'trash') {
+    const t = boxes.find(x => x.specialUse === '\\Trash') || boxes.find(x => /^(INBOX\.)?(Trash|Papelera|Deleted( Items| Messages)?)$/i.test(x.path));
+    if (t) return t.path;
+    const sp = (boxes.find(x => x.path === 'INBOX') || {}).delimiter || '.', tp = `INBOX${sp}Trash`;
+    try { await client.mailboxCreate(tp); } catch (e) { /* ya existe */ }
+    return tp;
+  }
   const b = boxes.find(x => x.specialUse === '\\Sent') || boxes.find(x => /^(INBOX\.)?(Sent|Enviados)( Items| Messages)?$/i.test(x.path));
   if (b) return b.path;
   const sep = (boxes.find(x => x.path === 'INBOX') || {}).delimiter || '.';
@@ -93,12 +100,15 @@ async function afterReply(raw, uid) {
 }
 async function remove(uid, folder = 'inbox') {
   return withBox(async client => {
-    // A la papelera si existe; si no, se borra
-    const boxes = await client.list();
-    const trash = boxes.find(b => b.specialUse === '\\Trash') || boxes.find(b => /^(INBOX\.)?Trash$/i.test(b.path));
-    if (trash) await client.messageMove(String(uid), trash.path, { uid: true }); else await client.messageDelete(String(uid), { uid: true });
+    // Desde la papelera se borra para siempre; desde las demás, va a la papelera (se puede recuperar)
+    if (folder === 'trash') await client.messageDelete(String(uid), { uid: true });
+    else await client.messageMove(String(uid), await folderPath(client, 'trash'), { uid: true });
     unreadCache.at = 0;
   }, { write: true, folder });
+}
+// Sacar de la papelera: vuelve a Recibidos
+async function recover(uid) {
+  return withBox(async client => { await client.messageMove(String(uid), 'INBOX', { uid: true }); unreadCache.at = 0; }, { write: true, folder: 'trash' });
 }
 // Sin leer (para el contador del menú): se mira como mucho cada 5 minutos, por detrás
 const unreadCache = { n: 0, at: 0, busy: false };
@@ -111,4 +121,4 @@ function unread() {
   }
   return unreadCache.n;
 }
-module.exports = { enabled, list, get, remove, unread, cfg, afterReply };
+module.exports = { recover, enabled, list, get, remove, unread, cfg, afterReply };

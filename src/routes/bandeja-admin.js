@@ -15,7 +15,8 @@ const send = (res, page) => res.send(String(page));
 const back = (res, url, msg, err = false) => { const [u, h] = String(url).split('#'); res.redirect(u + (u.includes('?') ? '&' : '?') + (err ? 'err=' : 'ok=') + encodeURIComponent(msg) + (h ? '#' + h : '')); };
 const when = ms => (ms ? new Date(ms).toLocaleString('es-ES', { timeZone: config.tz, day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const size = n => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const fol = q => (q === 'sent' ? 'sent' : 'inbox');
+const fol = q => (q === 'sent' || q === 'trash' ? q : 'inbox');
+const fq = f => (f === 'inbox' ? '' : `?f=${f}`);
 const IB = () => require('../inbox');
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const escT = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -100,7 +101,7 @@ function shell(req, title, f, body, { unread = 0, live = false } = {}) {
   return adminPage(req, title, html`<div class="bx" ${live ? raw('data-live') : ''}>
     <header class="bx-bar">
       <div class="bx-box">${avatar('hola', IB().cfg().user)}<div><b>Correo</b><small>${IB().cfg().user}</small></div></div>
-      <nav class="bx-folders" aria-label="Carpetas">${tab('inbox', '/admin/bandeja', I.inbox, 'Recibidos', unread)}${tab('sent', '/admin/bandeja?f=sent', I.sent, 'Enviados')}${tab('quick', '/admin/bandeja/respuestas', I.quick, 'Respuestas y firma')}</nav>
+      <nav class="bx-folders" aria-label="Carpetas">${tab('inbox', '/admin/bandeja', I.inbox, 'Recibidos', unread)}${tab('sent', '/admin/bandeja?f=sent', I.sent, 'Enviados')}${tab('trash', '/admin/bandeja?f=trash', I.trash, 'Papelera')}${tab('quick', '/admin/bandeja/respuestas', I.quick, 'Respuestas y firma')}</nav>
       <a class="jbtn bx-write" href="/admin/bandeja/nuevo">${I.pen}<span>Escribir</span></a>
     </header>
     ${body}</div>${live ? raw('<script src="/static/bandeja-live.js" defer></script>') : ''}`);
@@ -115,21 +116,21 @@ r.get('/bandeja', async (req, res) => {
   const pages = L ? Math.max(1, Math.ceil(L.total / per)) : 1;
   const unread = f === 'inbox' && L ? (L.unseen ?? L.items.filter(m => !m.seen).length) : 0;
   let last = '';
-  const qs = x => `/admin/bandeja?${new URLSearchParams({ ...(f === 'sent' ? { f } : {}), ...(q ? { q } : {}), ...(x > 1 ? { p: x } : {}) })}`;
+  const qs = x => `/admin/bandeja?${new URLSearchParams({ ...(f !== 'inbox' ? { f } : {}), ...(q ? { q } : {}), ...(x > 1 ? { p: x } : {}) })}`;
   send(res, shell(req, 'Correo', f, html`
-    <form class="bx-search" method="get" action="/admin/bandeja" role="search">${f === 'sent' ? html`<input type="hidden" name="f" value="sent">` : ''}
-      ${I.search}<input type="search" name="q" value="${q}" placeholder="Buscar por remitente, asunto o texto…" aria-label="Buscar correo">${q ? html`<a href="/admin/bandeja${f === 'sent' ? '?f=sent' : ''}" class="bx-clear">Quitar</a>` : ''}</form>
+    <form class="bx-search" method="get" action="/admin/bandeja" role="search">${f !== 'inbox' ? html`<input type="hidden" name="f" value="${f}">` : ''}
+      ${I.search}<input type="search" name="q" value="${q}" placeholder="Buscar por remitente, asunto o texto…" aria-label="Buscar correo">${q ? html`<a href="/admin/bandeja${fq(f)}" class="bx-clear">Quitar</a>` : ''}</form>
     ${err ? html`<div class="flash err">No se pudo abrir el buzón: ${err}</div>` : ''}
     ${L && L.items.length ? html`<div class="bx-list">${L.items.map(m => {
         const g = q ? '' : group(m.date), head = g && g !== last ? html`<div class="bx-group">${g}</div>` : ''; last = g || last;
         const who = f === 'sent' ? (m.toName || m.toAddr) : (m.fromName || m.fromAddr), mail = f === 'sent' ? m.toAddr : m.fromAddr;
-        return html`${head}<a class="bx-row ${m.seen || f === 'sent' ? '' : 'new'}" href="/admin/bandeja/${m.uid}${f === 'sent' ? '?f=sent' : ''}">
+        return html`${head}<a class="bx-row ${m.seen || f === 'sent' ? '' : 'new'}" href="/admin/bandeja/${m.uid}${fq(f)}">
           ${avatar(who, mail)}
           <span class="bx-main"><span class="bx-line"><b class="bx-from">${f === 'sent' ? html`<small>Para</small> ` : ''}${who}</b><time class="bx-date" title="${when(m.date)}">${shortWhen(m.date)}</time></span>
             <span class="bx-line"><span class="bx-subj">${m.subject}</span><span class="bx-icons">${m.answered ? html`<span title="Contestado" class="bx-i ans">${I.reply}</span>` : ''}${m.att ? html`<span title="Con adjuntos" class="bx-i">${I.clip}</span>` : ''}</span></span></span></a>`;
       })}</div>
       <p class="bx-pages">${page > 1 ? html`<a class="btn small ghost" href="${qs(page - 1)}">← Más nuevos</a>` : ''}<span class="muted">${q ? `${L.total} ${L.total === 1 ? 'resultado' : 'resultados'}` : `${L.total} ${L.total === 1 ? 'mensaje' : 'mensajes'}`}${pages > 1 ? ` · página ${page} de ${pages}` : ''}</span>${page < pages ? html`<a class="btn small ghost" href="${qs(page + 1)}">Más antiguos →</a>` : ''}</p>`
-    : err ? '' : html`<div class="bx-empty">${f === 'sent' ? I.sent : I.inbox}<p>${q ? `Nada coincide con «${q}».` : f === 'sent' ? 'Aún no has enviado nada desde aquí.' : 'No hay mensajes. Cuando alguien escriba a hola@, aparecerá aquí.'}</p></div>`}`, { unread, live: true }));
+    : err ? '' : html`<div class="bx-empty">${f === 'sent' ? I.sent : I.inbox}<p>${q ? `Nada coincide con «${q}».` : f === 'sent' ? 'Aún no has enviado nada desde aquí.' : f === 'trash' ? 'La papelera está vacía.' : 'No hay mensajes. Cuando alguien escriba a hola@, aparecerá aquí.'}</p></div>`}`, { unread, live: true }));
 });
 
 // Editor (lo usan la respuesta dentro del mensaje y «Escribir»)
@@ -204,9 +205,9 @@ r.get('/bandeja/:uid(\\d+)', async (req, res) => {
   const act = (k, icon, label) => html`<a class="bx-act" href="#responder" data-open-reply="${k}">${icon}<span>${label}</span></a>`;
   send(res, shell(req, m.subject, f, html`
     <article class="bx-msg">
-      <div class="bx-msgtop"><a class="bx-backl" href="/admin/bandeja${f === 'sent' ? '?f=sent' : ''}">${I.back}<span>${f === 'sent' ? 'Enviados' : 'Recibidos'}</span></a>
-        <div class="bx-acts">${f === 'sent' ? act('fwd', I.fwd, 'Reenviar') : html`${act('reply', I.reply, 'Responder')}${all.length ? act('all', I.replyAll, 'A todos') : ''}${act('fwd', I.fwd, 'Reenviar')}`}
-          <form method="post" action="/admin/bandeja/${m.uid}/borrar?f=${f}" class="inline" onsubmit="return confirm('¿Mandar este mensaje a la papelera del buzón?')"><button class="bx-act danger" title="Borrar">${I.trash}<span>Borrar</span></button></form></div></div>
+      <div class="bx-msgtop"><a class="bx-backl" href="/admin/bandeja${fq(f)}">${I.back}<span>${f === 'sent' ? 'Enviados' : f === 'trash' ? 'Papelera' : 'Recibidos'}</span></a>
+        <div class="bx-acts">${f === 'trash' ? html`<form method="post" action="/admin/bandeja/${m.uid}/recuperar" class="inline"><button class="bx-act" title="Recuperar">${I.inbox}<span>Recuperar</span></button></form>` : f === 'sent' ? act('fwd', I.fwd, 'Reenviar') : html`${act('reply', I.reply, 'Responder')}${all.length ? act('all', I.replyAll, 'A todos') : ''}${act('fwd', I.fwd, 'Reenviar')}`}
+          <form method="post" action="/admin/bandeja/${m.uid}/borrar?f=${f}" class="inline" onsubmit="return confirm('${f === 'trash' ? '¿Borrarlo para siempre? No se puede recuperar.' : '¿Mandar este mensaje a la papelera? Se puede recuperar desde la Papelera.'}')"><button class="bx-act danger" title="Borrar">${I.trash}<span>${f === 'trash' ? 'Borrar para siempre' : 'Borrar'}</span></button></form></div></div>
       <h1 class="bx-title">${m.subject}${m.answered ? html` <span class="bx-tag">${I.reply} Contestado</span>` : ''}</h1>
       <div class="bx-sender">${avatar(fromName, m.fromAddr, true)}
         <div class="bx-who"><b>${fromName}</b> <span class="muted">&lt;${m.fromAddr}&gt;</span>
@@ -276,8 +277,13 @@ r.get('/bandeja/:uid(\\d+)/adjunto/:i(\\d+)', async (req, res) => {
   } catch (e) { res.status(500).send('No se pudo descargar'); }
 });
 r.post('/bandeja/:uid(\\d+)/borrar', async (req, res) => {
-  try { await IB().remove(Number(req.params.uid), fol(req.query.f)); back(res, `/admin/bandeja${fol(req.query.f) === 'sent' ? '?f=sent' : ''}`, 'Mensaje borrado'); }
+  const f = fol(req.query.f);
+  try { await IB().remove(Number(req.params.uid), f); back(res, `/admin/bandeja${fq(f)}`, f === 'trash' ? 'Borrado para siempre' : 'Mensaje en la papelera (puedes recuperarlo desde Papelera)'); }
   catch (e) { back(res, '/admin/bandeja', `No se pudo borrar: ${e.message}`, true); }
+});
+r.post('/bandeja/:uid(\\d+)/recuperar', async (req, res) => {
+  try { await IB().recover(Number(req.params.uid)); back(res, '/admin/bandeja?f=trash', 'Recuperado: está otra vez en Recibidos'); }
+  catch (e) { back(res, '/admin/bandeja?f=trash', `No se pudo recuperar: ${e.message}`, true); }
 });
 
 // ---------- Respuestas rápidas y firma ----------
