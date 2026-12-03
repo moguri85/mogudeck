@@ -20,6 +20,8 @@ addColumn('raffles', 'base', 'INTEGER DEFAULT 1');      // tickets por participa
 addColumn('raffles', 'inherit', 'INTEGER DEFAULT 0');   // sumar los tickets pendientes de cada jugador
 addColumn('raffles', 'settled', 'INTEGER DEFAULT 0');
 addColumn('raffles', 'save_left', 'INTEGER DEFAULT 1'); // al acabar, guardar lo que le sobra a cada uno como pendiente   // al acabar, los que sobran ya se han guardado
+addColumn('raffles', 'pity', 'INTEGER DEFAULT 0');      // Piedad acumulativa: los vales se guardan (sin la participación base) y al que le toca un sobre los pierde todos
+addColumn('raffles', 'packs_per', 'INTEGER DEFAULT 0'); // 1 sobre por cada N jugadores (0: los que pongas a mano)
 addColumn('raffle_entries', 'pkey', 'TEXT');            // ficha de la persona (para sus tickets pendientes)
 addColumn('raffle_entries', 'inherited', 'INTEGER DEFAULT 0');
 // Tickets pendientes de cada persona: lo que sobra de cada sorteo y lo que el staff da o quita a mano (por el motivo que sea)
@@ -29,7 +31,8 @@ const I = require('./identity');
 
 // Reglas que dan tickets de más (se activan y desactivan en cada sorteo; para añadir una nueva, basta con ponerla aquí)
 const RULES = {
-  win: { label: 'Ganar una mesa / partida', help: 'por cada mesa (Commander) o partida (1 contra 1) ganada', def: { on: true, n: 1 } },
+  part: { label: 'Por participar', help: 'a cada jugador que juega el torneo (se suma a la participación base)', def: { on: false, n: 1 } },
+  win: { label: 'Ganar una mesa / partida', help: 'por cada mesa (Commander; en Dos Cabezas, a cada uno de la pareja) o partida (1 contra 1) ganada', def: { on: true, n: 1 } },
   kill: { label: 'Eliminar a un jugador', help: 'por cada jugador eliminado (Commander, apuntado en el contador)', def: { on: false, n: 1 } },
   full: { label: 'Jugar todas las rondas', help: 'si no se ha ido antes de acabar', def: { on: false, n: 1 } },
   top: { label: 'Quedar entre los 3 primeros', help: 'para el podio', def: { on: false, n: 1 } },
@@ -63,7 +66,8 @@ function source(ref) {
       const a = places.get(s.id) || [0, 0, 0, 0]; a[pl - 1]++; places.set(s.id, a);
     }
     const people = require('./people'), idx = people.nameIndex();
-    return { name: ev.name, href: `/admin/commander/${id}`, players: ps.map(p => ({ key: `c:${p.id}`, pkey: people.cmdKey(p, idx), name: C.pubName(p), win: wins.get(p.id) || 0, kill: kills.get(p.id) || 0,
+    // Victorias: mesas en las que quedó 1º (en Dos Cabezas, los dos de la pareja ganadora)
+    return { name: ev.name, href: `/admin/commander/${id}`, players: ps.map(p => ({ key: `c:${p.id}`, pkey: people.cmdKey(p, idx), name: C.pubName(p), part: 1, win: Math.max(wins.get(p.id) || 0, (places.get(p.id) || [0])[0]), kill: kills.get(p.id) || 0,
       full: rounds && p.dropped_round == null ? 1 : 0, top: top.get(p.id) || 0, places: places.get(p.id) || [0, 0, 0, 0] })) };
   }
   if (kind === 't') {
@@ -72,7 +76,7 @@ function source(ref) {
     const pm = data.playersMap(id), rec = data.records(id);
     const top = new Map(data.standings(id).slice(0, 3).map(s => [s.team_id, 1]));
     const people = require('./people');
-    return { name: t.name, href: `/admin/torneos/${id}`, players: [...pm.values()].filter(p => p.status !== 0).map(p => { const rc = rec.get(p.team_id) || {}; return { key: `t:${p.team_id}`, pkey: people.keyForMelee(p), name: data.playerName(p),
+    return { name: t.name, href: `/admin/torneos/${id}`, players: [...pm.values()].filter(p => p.status !== 0).map(p => { const rc = rec.get(p.team_id) || {}; return { key: `t:${p.team_id}`, pkey: people.keyForMelee(p), name: data.playerName(p), part: 1,
       win: rc.w || 0, kill: 0, full: p.dropped_round == null ? 1 : 0, top: top.get(p.team_id) || 0, places: [rc.w || 0, rc.l || 0, 0, 0] }; }) };
   }
   return null;
@@ -102,6 +106,14 @@ function settle(id) {
   db.transaction(() => {
     for (const e of entries(id)) {
       if (!e.pkey) continue;
+      if (r.pity) {
+        // Piedad acumulativa: al que le ha tocado se le quedan los vales a 0; a los demás, lo que tienen menos la participación base.
+        // Si estaba fuera del sorteo, conserva lo que traía y lo que ganó jugando
+        const base = r.base == null ? 1 : r.base, now = e.excluded ? (e.inherited || 0) + (e.auto || 0) : e.wins ? 0 : Math.max(0, e.tickets - base), d = now - (e.inherited || 0);
+        if (d) db.prepare('INSERT INTO ticket_ledger (pkey, delta, reason, raffle_id) VALUES (?, ?, ?, ?)').run(I.resolve(e.pkey), d,
+          e.wins && !e.excluded ? `Le tocó ${r.prize || 'sobre'} en «${r.title}»: pierde sus vales` : `Vales de «${r.title}»`, id);
+        continue;
+      }
       const used = e.excluded ? 0 : e.inherited || 0, left = e.excluded || r.save_left === 0 ? 0 : e.tickets;
       if (left - used) db.prepare('INSERT INTO ticket_ledger (pkey, delta, reason, raffle_id) VALUES (?, ?, ?, ?)').run(I.resolve(e.pkey), left - used, r.save_left === 0 ? `Gastados en «${r.title}»` : `Sobrantes de «${r.title}»${used ? ` (traía ${used})` : ''}`, id);
     }
@@ -119,6 +131,7 @@ const forRef = ref => db.prepare('SELECT * FROM raffles WHERE ref = ? ORDER BY i
 function create(ref, by) {
   const s = source(ref); if (!s) throw new Error('No existe ese torneo');
   const id = Number(db.prepare('INSERT INTO raffles (ref, title, packs, rules, created_by, base) VALUES (?, ?, 1, ?, ?, 1)').run(ref, `Sorteo de sobres · ${s.name}`, JSON.stringify(defRules()), by || null).lastInsertRowid);
+  if (require('./db').settings().raffle_default === 'pity') return applyPity(id), id;
   recalc(id);
   return id;
 }
@@ -129,6 +142,7 @@ function recalc(id) {
   if (started(id)) throw new Error('El sorteo ya ha empezado: los tickets ya no se recalculan (puedes tocarlos a mano)');
   const s = source(r.ref); if (!s) return;
   const rules = rulesOf(r), base = r.base == null ? 1 : r.base;
+  if (r.packs_per > 0) db.prepare('UPDATE raffles SET packs = ? WHERE id = ?').run(Math.max(1, Math.floor(s.players.length / r.packs_per)), id);
   const bal = r.inherit ? balances() : new Map();
   const cur = new Map(db.prepare('SELECT * FROM raffle_entries WHERE raffle_id = ?').all(id).map(e => [e.ekey, e]));
   db.transaction(() => {
@@ -140,6 +154,15 @@ function recalc(id) {
     }
   })();
 }
+// Piedad acumulativa (la de Júpiter): 1 participación base, +1 vale por jugar, +1 por mesa ganada, se suman los vales guardados,
+// 1 sobre por cada 2 jugadores; al que le toca pierde sus vales (sigue con 1) y los demás los guardan para el siguiente torneo
+const PITY = { packs_per: 2, base: 1, rules: { part: { on: true, n: 1 }, win: { on: true, n: 1 }, kill: { on: false, n: 1 }, full: { on: false, n: 1 }, top: { on: false, n: 1 }, place: { on: false, n: 0, vals: [3, 2, 1, 0] } } };
+function applyPity(id) {
+  const r = get(id); if (!r) throw new Error('No existe ese sorteo');
+  if (started(id)) throw new Error('El sorteo ya ha empezado');
+  db.prepare("UPDATE raffles SET pity = 1, packs_per = ?, base = ?, rules = ?, mode = 'keep1', inherit = 1, save_left = 1, prize = COALESCE(prize, 'sobre') WHERE id = ?").run(PITY.packs_per, PITY.base, JSON.stringify(PITY.rules), id);
+  recalc(id);
+}
 function saveConfig(id, body) {
   const r = get(id); if (!r) throw new Error('No existe ese sorteo');
   const rules = {};
@@ -148,8 +171,10 @@ function saveConfig(id, body) {
     : { on: !!body[`r_${k}`], n: Math.max(0, Math.min(20, Number(body[`n_${k}`]) || 1)) };
   const packs = Math.max(1, Math.min(200, Number(body.packs) || 1));
   const base = Math.max(0, Math.min(20, body.base === '' || body.base == null ? 1 : Number(body.base) || 0));
-  const mode = body.mode === 'remove' ? 'remove' : 'keep1';
-  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ?, base = ?, inherit = ?, save_left = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, base, body.inherit ? 1 : 0, body.save_left ? 1 : 0, id);
+  const pity = body.pity ? 1 : 0, mode = pity ? 'keep1' : body.mode === 'remove' ? 'remove' : 'keep1';
+  const per = body.packs_auto ? Math.max(1, Math.min(20, Number(body.packs_per) || 2)) : 0;
+  db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ?, base = ?, inherit = ?, save_left = ?, pity = ?, packs_per = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, base, pity || body.inherit ? 1 : 0, pity || body.save_left ? 1 : 0, pity, per, id);
+  if (body.def !== undefined) require('./db').setSetting('raffle_default', body.def ? 'pity' : '');
   if (r.settled) { unsettle(id); if (r.status === 'done') settle(id); } // si ya había acabado, se vuelve a guardar con lo nuevo
   if (!started(id)) recalc(id);
 }
@@ -179,7 +204,7 @@ function spin(id, by) {
     db.prepare('INSERT INTO raffle_draws (raffle_id, n, ekey, name, tickets_before, wheel, at, by_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, done.length + 1, win.ekey, win.name, win.tickets, JSON.stringify(wheel), Date.now(), by || null);
     // Según el sorteo: gasta todos sus tickets menos uno y sigue con 1, o sale de la ruleta
-    db.prepare('UPDATE raffle_entries SET tickets = ?, wins = wins + 1 WHERE raffle_id = ? AND ekey = ?').run(r.mode === 'remove' ? 0 : 1, id, win.ekey);
+    db.prepare('UPDATE raffle_entries SET tickets = ?, wins = wins + 1 WHERE raffle_id = ? AND ekey = ?').run(r.mode === 'remove' ? 0 : r.pity ? (r.base == null ? 1 : r.base) || 1 : 1, id, win.ekey);
     db.prepare("UPDATE raffles SET status = CASE WHEN ? >= packs THEN 'done' ELSE 'running' END WHERE id = ?").run(done.length + 1, id);
     if (done.length + 1 >= r.packs) settle(id);
     return draws(id).pop();
@@ -210,4 +235,4 @@ function view(id) {
 // Histórico de premios de todos los sorteos
 const history = () => db.prepare(`SELECT d.*, r.title, r.ref, r.prize FROM raffle_draws d JOIN raffles r ON r.id = d.raffle_id WHERE d.undone = 0 ORDER BY d.at DESC LIMIT 2000`).all();
 
-module.exports = { RULES, rulesOf, balances, balance, give, ledger, settle, create, get, forRef, recalc, saveConfig, setTickets, addPerson, entries, draws, spin, undo, remove, view, history, source, started };
+module.exports = { applyPity, RULES, rulesOf, balances, balance, give, ledger, settle, create, get, forRef, recalc, saveConfig, setTickets, addPerson, entries, draws, spin, undo, remove, view, history, source, started };

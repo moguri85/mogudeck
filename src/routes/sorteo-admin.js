@@ -6,6 +6,7 @@ const { html, adminPage } = require('../views/html');
 const config = require('../config');
 
 const r = express.Router();
+const RF_DEF = () => require('../db').settings().raffle_default === 'pity';
 const when = ms => new Date(ms).toLocaleString('es-ES', { timeZone: config.tz, day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 const back = (res, id, msg, err = false) => res.redirect(`/admin/sorteo/${id}?${err ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 
@@ -58,18 +59,22 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
       <div class="rf-acts"><a class="jbtn" href="/admin/sorteo/${id}/pantalla" target="_blank">Abrir la ruleta para girar (en la tele) ↗</a>
         ${ds.length < rf.packs ? html`<form method="post" action="/admin/sorteo/${id}/girar" class="inline"><button class="btn">Girar aquí</button></form>` : ''}
         ${ds.length ? html`<form method="post" action="/admin/sorteo/${id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer la última tirada? El ganador recupera sus tickets.')"><button class="btn ghost">Deshacer la última tirada</button></form>` : ''}</div>
-      <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. ${rf.mode === 'remove' ? 'Al que le toca sale de la ruleta.' : 'Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.'}</p>
+      <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. ${rf.pity ? 'Piedad acumulativa: al que le toca pierde todos sus vales y sigue con 1 participación; los demás guardan sus vales para el próximo torneo.' : rf.mode === 'remove' ? 'Al que le toca sale de la ruleta.' : 'Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.'}</p>
     </section>
     ${ds.length ? html`<section class="panel"><h2>Premios</h2><ol class="rf-wins">${ds.map(d => html`<li><b>${d.name}</b> <small class="muted">· ${when(d.at)} · tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'}${d.by_user ? ` · giró ${d.by_user}` : ''}</small></li>`)}</ol></section>` : ''}
     <section class="panel"><h2>Configuración</h2>
+      ${!st ? html`<div class="rf-preset ${rf.pity ? 'on' : ''}"><div><b>Piedad acumulativa</b><small>1 participación base · +1 vale por jugar · +1 vale por cada mesa ganada (en Dos Cabezas, a los dos) · se suman los vales guardados · 1 sobre por cada 2 jugadores · al que le toca pierde sus vales; los demás los guardan para el siguiente torneo.</small></div>
+        ${rf.pity ? html`<span class="pill">Activa</span>` : html`<form method="post" action="/admin/sorteo/${id}/piedad"><button class="jbtn">Usar Piedad acumulativa</button></form>`}</div>` : ''}
       <form method="post" action="/admin/sorteo/${id}/config" class="aform rf-cfg">
+        <label class="check-inline"><input type="checkbox" name="pity" value="1" ${rf.pity ? 'checked' : ''}> <span><b>Piedad acumulativa</b>: guarda los vales de cada jugador entre torneos (sin la participación base); al que le toca un ${rf.prize || 'sobre'} los pierde todos.</span></label>
         <div class="grid2"><label>Sobres a sortear<input name="packs" type="number" min="1" max="200" value="${rf.packs}" required></label>
           <label>Qué se sortea (opcional)<input name="prize" value="${rf.prize || ''}" placeholder="sobre" maxlength="60"></label></div>
+        <label class="check-inline"><input type="checkbox" name="packs_auto" value="1" ${rf.packs_per > 0 ? 'checked' : ''}> <span>Calcular los sobres solos: 1 por cada <input type="number" name="packs_per" min="1" max="20" value="${rf.packs_per || 2}" class="rf-mini"> jugadores</span></label>
         <fieldset><legend>Al que le toca un ${rf.prize || 'sobre'}…</legend>
           <label class="check-inline"><input type="radio" name="mode" value="keep1" ${rf.mode !== 'remove' ? 'checked' : ''}> <span><b>Se queda con 1 ticket y sigue</b> (gasta los demás; como en Magic)</span></label>
           <label class="check-inline"><input type="radio" name="mode" value="remove" ${rf.mode === 'remove' ? 'checked' : ''}> <span><b>Sale de la ruleta</b> (no puede volver a ganar; para otras promos)</span></label></fieldset>
         <fieldset><legend>Tickets</legend>
-          <label class="rf-n"><b>Por participar</b> <input type="number" name="base" min="0" max="20" value="${rf.base == null ? 1 : rf.base}"> a cada jugador</label>
+          <label class="rf-n"><b>Participación base</b> <input type="number" name="base" min="0" max="20" value="${rf.base == null ? 1 : rf.base}"> a cada jugador (solo para este sorteo${rf.pity ? '; no se guarda' : ''})</label>
           <p class="small muted">Y además:</p>
           ${Object.entries(RF.RULES).map(([k, d]) => html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
             ${d.places ? html`<span class="rf-n rf-places">${[1, 2, 3, 4].map(i => html`<label>${i}º +<input type="number" name="v_${k}_${i}" min="0" max="20" value="${rules[k].vals[i - 1]}"></label>`)} <small>${d.help}</small></span>`
@@ -77,6 +82,7 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
           <label class="check-inline rf-inh"><input type="checkbox" name="inherit" value="1" ${rf.inherit ? 'checked' : ''}> <span><b>Sumar los tickets pendientes</b> de cada jugador (los que le sobraron de sorteos anteriores o le dio la tienda). Al acabar este sorteo se gastan.</span></label>
           <label class="check-inline rf-inh"><input type="checkbox" name="save_left" value="1" ${rf.save_left !== 0 ? 'checked' : ''}> <span><b>Guardar lo que sobre</b>: al sortear el último ${rf.prize || 'sobre'}, los tickets que le queden a cada jugador quedan pendientes para próximos sorteos.</span></label></fieldset>
         ${st ? html`<p class="small warn">El sorteo ya ha empezado: cambiar las reglas ya no recalcula los tickets (tócalos a mano abajo).</p>` : ''}
+        <input type="hidden" name="def" value=""><label class="check-inline"><input type="checkbox" name="def" value="1" ${RF_DEF() ? 'checked' : ''}> <span>Crear los sorteos nuevos ya con Piedad acumulativa</span></label>
         <button class="jbtn">Guardar${st ? '' : ' y recalcular tickets'}</button></form></section>
     <section class="panel"><h2>Jugadores y tickets</h2>
       <p class="small muted">Puedes cambiar los tickets de cualquiera o dejarlo fuera. Lo que toques a mano no se pisa al recalcular. ${rf.save_left !== 0 ? html`Al sortear el último ${rf.prize || 'sobre'}, los tickets que le queden a cada jugador quedan pendientes para próximos sorteos (<a href="/admin/sorteo#tickets">Tickets pendientes</a>).` : 'Lo que sobre al acabar no se guarda.'}</p>
@@ -95,6 +101,7 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
 });
 const wrap = fn => (req, res) => { const id = Number(req.params.id); try { const msg = fn(id, req); back(res, id, msg || 'Hecho'); } catch (e) { back(res, id, e.message, true); } };
 r.post('/sorteo/:id(\\d+)/config', wrap((id, req) => { RF.saveConfig(id, req.body || {}); return 'Guardado'; }));
+r.post('/sorteo/:id(\\d+)/piedad', wrap(id => { RF.applyPity(id); return 'Piedad acumulativa activada: tickets y sobres calculados'; }));
 r.post('/sorteo/:id(\\d+)/recalcular', wrap(id => { RF.recalc(id); return 'Tickets recalculados'; }));
 r.post('/sorteo/:id(\\d+)/tickets', wrap((id, req) => { RF.setTickets(id, String(req.body.k || ''), req.body.tickets, !!req.body.fuera); return 'Tickets guardados'; }));
 r.post('/sorteo/:id(\\d+)/persona', wrap((id, req) => { RF.addPerson(id, req.body.name, req.body.tickets); return 'Añadido'; }));

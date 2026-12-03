@@ -2425,3 +2425,7 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .audsent { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; } .audsent span { background: #f4f4f4; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
 .audsent small { color: var(--muted); margin-right: 2px; }
 .lf-shnote { margin: -4px 0 8px; font-size: 13px; opacity: .75; }
+.rf-preset { display: flex; gap: 12px; align-items: center; justify-content: space-between; border: 2px solid #f47700; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; background: #fff7ef; }
+.rf-preset b { display: block; } .rf-preset small { color: var(--muted); } .rf-preset.on { border-color: #1d6b34; background: #eef8f1; }
+.rf-mini { width: 4.5em !important; display: inline-block !important; padding: 2px 6px !important; }
+@media (max-width: 600px) { .rf-preset { flex-direction: column; align-items: stretch; } }
