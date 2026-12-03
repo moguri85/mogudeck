@@ -13,6 +13,7 @@ const back = (res, id, msg, err = false) => res.redirect(`/admin/sorteo/${id}?${
 // Histórico y sorteos
 r.get('/sorteo', (req, res) => {
   const h = RF.history();
+  const lastOf = new Map(); for (const d of h) if (!lastOf.has(d.raffle_id) || d.n > (h.find(x => x.id === lastOf.get(d.raffle_id)) || {}).n) lastOf.set(d.raffle_id, d.id);
   const people = require('../people');
   const bal = [...RF.balances()].filter(([, n]) => n > 0).map(([k, n]) => ({ k, n, name: people.publicName(k) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   const led = RF.ledger(null, 40);
@@ -29,8 +30,9 @@ r.get('/sorteo', (req, res) => {
       ${led.length ? html`<details class="rf-led"><summary>Últimos movimientos</summary><ul class="clist">${led.map(l => html`<li><b>${l.delta > 0 ? '+' : ''}${l.delta}</b> ${people.publicName(l.pkey)} <small class="muted">· ${l.reason || ''} · ${l.at ? l.at.slice(0, 16).replace('T', ' ') : ''}${l.by_user ? ` · ${l.by_user}` : ''}</small></li>`)}</ul></details>` : ''}
     </section>
     <section class="panel"><h2>Premios sorteados</h2><p class="small muted">El sorteo se abre desde cada torneo (botón «Sorteo de sobres» en su página del admin). Aquí está el histórico de premios.</p>
-      ${h.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Sorteo</th><th>Premio</th><th>Para</th></tr></thead><tbody>
-        ${h.map(d => html`<tr><td class="nowrap">${when(d.at)}</td><td><a href="/admin/sorteo/${d.raffle_id}">${d.title}</a></td><td>${d.prize || 'Sobre'} ${d.n}</td><td><b>${d.name}</b> <small class="muted">(tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'})</small></td></tr>`)}
+      ${h.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Sorteo</th><th>Premio</th><th>Para</th><th></th></tr></thead><tbody>
+        ${h.map(d => html`<tr><td class="nowrap">${when(d.at)}</td><td><a href="/admin/sorteo/${d.raffle_id}">${d.title}</a></td><td>${(d.prize || 'sobre').replace(/^\w/, c => c.toUpperCase())} nº ${d.n}</td><td><b>${d.name}</b> <small class="muted">(tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'})</small></td>
+          <td class="nowrap">${lastOf.get(d.raffle_id) === d.id ? html`<form method="post" action="/admin/sorteo/${d.raffle_id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer esta tirada? ${d.name} recupera sus tickets.')"><input type="hidden" name="volver" value="lista"><button class="btn small ghost">Deshacer</button></form>` : ''}</td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">Aún no se ha sorteado nada.</p>`}</section>`)));
 });
 r.post('/sorteo/tickets', (req, res) => {
@@ -58,7 +60,8 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
       <div><b class="rf-big">${ds.length} / ${rf.packs}</b> ${rf.prize || 'sobres'} sorteados · ${pool.length} jugadores con ${total} tickets</div>
       <div class="rf-acts"><a class="jbtn" href="/admin/sorteo/${id}/pantalla" target="_blank">Abrir la ruleta para girar (en la tele) ↗</a>
         ${ds.length < rf.packs ? html`<form method="post" action="/admin/sorteo/${id}/girar" class="inline"><button class="btn">Girar aquí</button></form>` : ''}
-        ${ds.length ? html`<form method="post" action="/admin/sorteo/${id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer la última tirada? El ganador recupera sus tickets.')"><button class="btn ghost">Deshacer la última tirada</button></form>` : ''}</div>
+        ${ds.length ? html`<form method="post" action="/admin/sorteo/${id}/deshacer" class="inline" onsubmit="return confirm('¿Deshacer la última tirada? El ganador recupera sus tickets.')"><button class="btn ghost">Deshacer la última tirada</button></form>
+          <form method="post" action="/admin/sorteo/${id}/reiniciar" class="inline" onsubmit="return confirm('¿Empezar el sorteo de cero? Se deshacen las ${ds.length} tiradas y todos recuperan sus tickets. Queda apuntado en la auditoría.')"><button class="btn ghost danger">Empezar de cero</button></form>` : ''}</div>
       <p class="small muted">Si la ruleta va en otra pantalla, esta solo la muestra (sin botón): <a href="/sorteo/${id}" target="_blank">/sorteo/${id}</a>. Cada tirada reparte un ${rf.prize || 'sobre'}. ${rf.pity ? 'Piedad acumulativa: al que le toca pierde todos sus vales y sigue con 1 participación; los demás guardan sus vales para el próximo torneo.' : rf.mode === 'remove' ? 'Al que le toca sale de la ruleta.' : 'Al que le toca se le quedan los tickets en 1 (gasta todos menos uno) y sigue participando.'}</p>
     </section>
     ${ds.length ? html`<section class="panel"><h2>Premios</h2><ol class="rf-wins">${ds.map(d => html`<li><b>${d.name}</b> <small class="muted">· ${when(d.at)} · tenía ${d.tickets_before} ${d.tickets_before === 1 ? 'ticket' : 'tickets'}${d.by_user ? ` · giró ${d.by_user}` : ''}</small></li>`)}</ol></section>` : ''}
@@ -105,7 +108,9 @@ r.post('/sorteo/:id(\\d+)/piedad', wrap(id => { RF.applyPity(id); return 'Piedad
 r.post('/sorteo/:id(\\d+)/recalcular', wrap(id => { RF.recalc(id); return 'Tickets recalculados'; }));
 r.post('/sorteo/:id(\\d+)/tickets', wrap((id, req) => { RF.setTickets(id, String(req.body.k || ''), req.body.tickets, !!req.body.fuera); return 'Tickets guardados'; }));
 r.post('/sorteo/:id(\\d+)/persona', wrap((id, req) => { RF.addPerson(id, req.body.name, req.body.tickets); return 'Añadido'; }));
-r.post('/sorteo/:id(\\d+)/deshacer', wrap(id => { RF.undo(id); return 'Tirada deshecha'; }));
+r.post('/sorteo/:id(\\d+)/deshacer', (req, res) => { const id = Number(req.params.id); const lista = req.body && req.body.volver === 'lista';
+  try { RF.undo(id); lista ? res.redirect('/admin/sorteo?ok=' + encodeURIComponent('Tirada deshecha')) : back(res, id, 'Tirada deshecha'); } catch (e) { lista ? res.redirect('/admin/sorteo?err=' + encodeURIComponent(e.message)) : back(res, id, e.message, true); } });
+r.post('/sorteo/:id(\\d+)/reiniciar', wrap(id => { RF.reset(id); return 'Sorteo empezado de cero: todos recuperan sus tickets'; }));
 r.post('/sorteo/:id(\\d+)/girar', (req, res) => {
   const id = Number(req.params.id);
   try {

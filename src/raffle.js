@@ -226,6 +226,11 @@ function undo(id) {
     db.prepare("UPDATE raffles SET status = CASE WHEN ? > 0 THEN 'running' ELSE 'draft' END WHERE id = ?").run(last.n - 1, id);
   })();
 }
+// Empezar de cero: deshace todas las tiradas (cada ganador recupera sus tickets) y recalcula con el torneo
+function reset(id) {
+  db.transaction(() => { while (db.prepare('SELECT 1 FROM raffle_draws WHERE raffle_id = ? AND undone = 0').get(id)) undo(id); })();
+  try { recalc(id); } catch (e) { /* sin torneo: se queda como estaba antes de girar */ }
+}
 const remove = id => { unsettle(id); db.prepare('DELETE FROM raffles WHERE id = ?').run(id); };
 // Lo que ve la pantalla del sorteo
 function view(id) {
@@ -240,4 +245,4 @@ function view(id) {
 // Histórico de premios de todos los sorteos
 const history = () => db.prepare(`SELECT d.*, r.title, r.ref, r.prize FROM raffle_draws d JOIN raffles r ON r.id = d.raffle_id WHERE d.undone = 0 ORDER BY d.at DESC LIMIT 2000`).all();
 
-module.exports = { applyPity, RULES, rulesOf, balances, balance, give, ledger, settle, create, get, forRef, recalc, saveConfig, setTickets, addPerson, entries, draws, spin, undo, remove, view, history, source, started };
+module.exports = { reset, applyPity, RULES, rulesOf, balances, balance, give, ledger, settle, create, get, forRef, recalc, saveConfig, setTickets, addPerson, entries, draws, spin, undo, remove, view, history, source, started };
