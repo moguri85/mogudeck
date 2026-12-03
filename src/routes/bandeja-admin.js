@@ -95,15 +95,15 @@ function group(ms) {
   if (now - ms < 31 * 864e5) return 'Este mes';
   return 'Más antiguos';
 }
-function shell(req, title, f, body, { unread = 0 } = {}) {
+function shell(req, title, f, body, { unread = 0, live = false } = {}) {
   const tab = (k, href, icon, label, n) => html`<a href="${href}" class="${f === k ? 'on' : ''}">${icon}<span>${label}</span>${n ? html`<b class="bx-count">${n}</b>` : ''}</a>`;
-  return adminPage(req, title, html`<div class="bx">
+  return adminPage(req, title, html`<div class="bx" ${live ? raw('data-live') : ''}>
     <header class="bx-bar">
       <div class="bx-box">${avatar('hola', IB().cfg().user)}<div><b>Correo</b><small>${IB().cfg().user}</small></div></div>
       <nav class="bx-folders" aria-label="Carpetas">${tab('inbox', '/admin/bandeja', I.inbox, 'Recibidos', unread)}${tab('sent', '/admin/bandeja?f=sent', I.sent, 'Enviados')}${tab('quick', '/admin/bandeja/respuestas', I.quick, 'Respuestas y firma')}</nav>
       <a class="jbtn bx-write" href="/admin/bandeja/nuevo">${I.pen}<span>Escribir</span></a>
     </header>
-    ${body}</div>`);
+    ${body}</div>${live ? raw('<script src="/static/bandeja-live.js" defer></script>') : ''}`);
 }
 
 // ---------- Bandeja ----------
@@ -113,7 +113,7 @@ r.get('/bandeja', async (req, res) => {
   let L = null, err = null;
   try { L = await IB().list(page, per, f, q); } catch (e) { err = e.message; }
   const pages = L ? Math.max(1, Math.ceil(L.total / per)) : 1;
-  const unread = f === 'inbox' && L ? L.items.filter(m => !m.seen).length : 0;
+  const unread = f === 'inbox' && L ? (L.unseen ?? L.items.filter(m => !m.seen).length) : 0;
   let last = '';
   const qs = x => `/admin/bandeja?${new URLSearchParams({ ...(f === 'sent' ? { f } : {}), ...(q ? { q } : {}), ...(x > 1 ? { p: x } : {}) })}`;
   send(res, shell(req, 'Correo', f, html`
@@ -129,7 +129,7 @@ r.get('/bandeja', async (req, res) => {
             <span class="bx-line"><span class="bx-subj">${m.subject}</span><span class="bx-icons">${m.answered ? html`<span title="Contestado" class="bx-i ans">${I.reply}</span>` : ''}${m.att ? html`<span title="Con adjuntos" class="bx-i">${I.clip}</span>` : ''}</span></span></span></a>`;
       })}</div>
       <p class="bx-pages">${page > 1 ? html`<a class="btn small ghost" href="${qs(page - 1)}">← Más nuevos</a>` : ''}<span class="muted">${q ? `${L.total} ${L.total === 1 ? 'resultado' : 'resultados'}` : `${L.total} ${L.total === 1 ? 'mensaje' : 'mensajes'}`}${pages > 1 ? ` · página ${page} de ${pages}` : ''}</span>${page < pages ? html`<a class="btn small ghost" href="${qs(page + 1)}">Más antiguos →</a>` : ''}</p>`
-    : err ? '' : html`<div class="bx-empty">${f === 'sent' ? I.sent : I.inbox}<p>${q ? `Nada coincide con «${q}».` : f === 'sent' ? 'Aún no has enviado nada desde aquí.' : 'No hay mensajes. Cuando alguien escriba a hola@, aparecerá aquí.'}</p></div>`}`, { unread }));
+    : err ? '' : html`<div class="bx-empty">${f === 'sent' ? I.sent : I.inbox}<p>${q ? `Nada coincide con «${q}».` : f === 'sent' ? 'Aún no has enviado nada desde aquí.' : 'No hay mensajes. Cuando alguien escriba a hola@, aparecerá aquí.'}</p></div>`}`, { unread, live: true }));
 });
 
 // Editor (lo usan la respuesta dentro del mensaje y «Escribir»)

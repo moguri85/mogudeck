@@ -35,7 +35,10 @@ const addr = a => (a && a.length ? a.map(x => (x.name ? `${x.name} <${x.address}
 async function list(page = 1, per = 30, folder = 'inbox', q = '') {
   return withBox(async client => {
     const exists = client.mailbox.exists || 0;
-    if (!exists) return { total: 0, items: [] };
+    // Sin leer de verdad (de toda la bandeja), y de paso se actualiza el contador del menú
+    let unseen = 0;
+    if (folder === 'inbox' && exists) try { unseen = ((await client.search({ seen: false }, { uid: true })) || []).length; unreadCache.n = unseen; unreadCache.at = Date.now(); } catch (e) { /* sin contador */ }
+    if (!exists) return { total: 0, items: [], unseen };
     let range, total, byUid = false;
     q = String(q || '').trim().slice(0, 80);
     if (q) {
@@ -43,12 +46,12 @@ async function list(page = 1, per = 30, folder = 'inbox', q = '') {
       const uids = (await client.search({ or: [{ from: q }, { to: q }, { subject: q }, { body: q }] }, { uid: true })) || [];
       total = uids.length;
       const pageUids = uids.slice().sort((x, y) => y - x).slice((page - 1) * per, page * per);
-      if (!pageUids.length) return { total, items: [] };
+      if (!pageUids.length) return { total, items: [], unseen };
       range = pageUids.join(','); byUid = true;
     } else {
       total = exists;
       const hi = total - (page - 1) * per, lo = Math.max(1, hi - per + 1);
-      if (hi < 1) return { total, items: [] };
+      if (hi < 1) return { total, items: [], unseen };
       range = `${lo}:${hi}`;
     }
     const items = [];
@@ -60,7 +63,7 @@ async function list(page = 1, per = 30, folder = 'inbox', q = '') {
         to: addr(m.envelope.to), toName: t.name || t.address || '', toAddr: t.address || '', subject: m.envelope.subject || '(sin asunto)',
         date: m.envelope.date ? new Date(m.envelope.date).getTime() : 0, seen: m.flags && m.flags.has('\\Seen'), answered: m.flags && m.flags.has('\\Answered'), size: m.size || 0, att });
     }
-    return { total, items: items.sort((x, y) => y.uid - x.uid) };
+    return { total, unseen, items: items.sort((x, y) => y.uid - x.uid) };
   }, { folder });
 }
 // Un mensaje entero (y lo marca como leído)
