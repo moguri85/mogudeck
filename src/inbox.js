@@ -32,19 +32,35 @@ async function withBox(fn, { write = false, folder = 'inbox' } = {}) {
 const addr = a => (a && a.length ? a.map(x => (x.name ? `${x.name} <${x.address}>` : x.address)).join(', ') : '');
 
 // Últimos mensajes (los más nuevos primero). page empieza en 1
-async function list(page = 1, per = 30, folder = 'inbox') {
+async function list(page = 1, per = 30, folder = 'inbox', q = '') {
   return withBox(async client => {
-    const total = client.mailbox.exists || 0;
-    if (!total) return { total: 0, items: [] };
-    const hi = Math.max(1, total - (page - 1) * per), lo = Math.max(1, hi - per + 1);
-    if (hi < 1 || (page - 1) * per >= total) return { total, items: [] };
-    const items = [];
-    for await (const m of client.fetch(`${lo}:${hi}`, { uid: true, envelope: true, flags: true, size: true, bodyStructure: true })) {
-      const att = JSON.stringify(m.bodyStructure || {}).includes('"disposition":"attachment"');
-      items.push({ uid: m.uid, to: addr(m.envelope.to), answered: m.flags && m.flags.has('\\Answered'), from: addr(m.envelope.from), fromName: (m.envelope.from && m.envelope.from[0] && (m.envelope.from[0].name || m.envelope.from[0].address)) || '', subject: m.envelope.subject || '(sin asunto)',
-        date: m.envelope.date ? new Date(m.envelope.date).getTime() : 0, seen: m.flags && m.flags.has('\\Seen'), size: m.size || 0, att });
+    const exists = client.mailbox.exists || 0;
+    if (!exists) return { total: 0, items: [] };
+    let range, total, byUid = false;
+    q = String(q || '').trim().slice(0, 80);
+    if (q) {
+      // Buscar en remitente, destinatario, asunto y texto (en el servidor)
+      const uids = (await client.search({ or: [{ from: q }, { to: q }, { subject: q }, { body: q }] }, { uid: true })) || [];
+      total = uids.length;
+      const pageUids = uids.slice().sort((x, y) => y - x).slice((page - 1) * per, page * per);
+      if (!pageUids.length) return { total, items: [] };
+      range = pageUids.join(','); byUid = true;
+    } else {
+      total = exists;
+      const hi = total - (page - 1) * per, lo = Math.max(1, hi - per + 1);
+      if (hi < 1) return { total, items: [] };
+      range = `${lo}:${hi}`;
     }
-    return { total, items: items.sort((a, b) => b.uid - a.uid) };
+    const items = [];
+    const one = a => (a && a[0]) || {};
+    for await (const m of client.fetch(range, { uid: true, envelope: true, flags: true, size: true, bodyStructure: true }, { uid: byUid })) {
+      const att = JSON.stringify(m.bodyStructure || {}).includes('"disposition":"attachment"');
+      const f = one(m.envelope.from), t = one(m.envelope.to);
+      items.push({ uid: m.uid, from: addr(m.envelope.from), fromName: f.name || f.address || '', fromAddr: f.address || '',
+        to: addr(m.envelope.to), toName: t.name || t.address || '', toAddr: t.address || '', subject: m.envelope.subject || '(sin asunto)',
+        date: m.envelope.date ? new Date(m.envelope.date).getTime() : 0, seen: m.flags && m.flags.has('\\Seen'), answered: m.flags && m.flags.has('\\Answered'), size: m.size || 0, att });
+    }
+    return { total, items: items.sort((x, y) => y.uid - x.uid) };
   }, { folder });
 }
 // Un mensaje entero (y lo marca como leído)
