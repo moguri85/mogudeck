@@ -127,6 +127,7 @@ r.get('/correo', auth.requireAdmin, (req, res) => {
     <section class="panel"><h2>Correo saliente</h2>
       ${M.enabled() ? html`<p>Configurado: sale desde <b>${c.from || c.user}</b> por <b>${c.host}</b>:${c.port}.</p>
         <p class="small muted">Se usa para que los jugadores puedan pedir un enlace si han olvidado la contraseña («¿Has olvidado la contraseña?» al entrar).</p>
+        <p><a class="btn small ghost" href="/admin/bandeja">Ver el correo recibido</a></p>
         <form method="post" action="/admin/correo/prueba" class="addone"><input type="email" name="to" required placeholder="Manda un correo de prueba a…" value="${req.user && req.user.email ? req.user.email : ''}"><button class="btn">Enviar prueba</button></form>`
       : html`<p>Sin configurar. Pon en el <code>.env</code> del servidor <code>SMTP_HOST</code>, <code>SMTP_PORT</code> (465), <code>SMTP_USER</code>, <code>SMTP_PASS</code> y <code>MAIL_FROM</code>, y reinicia. Mientras tanto, los jugadores que olviden la contraseña la piden en la tienda (enlace desde Cuentas web).</p>`}
     </section>`));
@@ -140,6 +141,66 @@ r.post('/correo/prueba', auth.requireAdmin, async (req, res) => {
     await require('../mailer').send({ to: String(req.body.to || '').trim().slice(0, 120), subject: 'Prueba de correo · MoguDeck', text: m.text, html: m.html });
     back(res, '/admin/correo', 'Correo de prueba enviado');
   } catch (e) { back(res, '/admin/correo', `No se pudo enviar: ${e.message}`, true); }
+});
+// ---------- Correo recibido (buzón de la web por IMAP), solo administradores ----------
+const bxWhen = ms => (ms ? new Date(ms).toLocaleString('es-ES', { timeZone: config.tz, day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const bxSize = n => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+r.get('/bandeja', auth.requireAdmin, async (req, res) => {
+  const IB = require('../inbox'), page = Math.max(1, Number(req.query.p) || 1), per = 30;
+  if (!IB.enabled()) return send(res, adminPage(req, 'Correo recibido', html`<section class="panel"><p>El correo no está configurado (faltan SMTP_* o IMAP_* en el <code>.env</code>). <a href="/admin/correo">Ver Conexiones › Correo</a></p></section>`));
+  let r0 = null, err = null;
+  try { r0 = await IB.list(page, per); } catch (e) { err = e.message; }
+  const pages = r0 ? Math.max(1, Math.ceil(r0.total / per)) : 1;
+  send(res, adminPage(req, 'Correo recibido', html`
+    <p class="muted">Bandeja de <b>${IB.cfg().user}</b>${r0 ? ` · ${r0.total} ${r0.total === 1 ? 'mensaje' : 'mensajes'}` : ''}. Solo la ven los administradores.</p>
+    ${err ? html`<div class="flash err">No se pudo abrir el buzón: ${err}</div>` : ''}
+    ${r0 && r0.items.length ? html`<div class="bx-list">${r0.items.map(m => html`<a class="bx-row ${m.seen ? '' : 'new'}" href="/admin/bandeja/${m.uid}">
+        <span class="bx-from">${m.fromName || m.from}</span><span class="bx-subj">${m.subject}${m.att ? html` <span class="pill">adjunto</span>` : ''}</span><span class="bx-date">${bxWhen(m.date)}</span></a>`)}</div>
+      ${pages > 1 ? html`<p class="bx-pages">${page > 1 ? html`<a href="/admin/bandeja?p=${page - 1}">← Más nuevos</a>` : ''} <span class="muted">Página ${page} de ${pages}</span> ${page < pages ? html`<a href="/admin/bandeja?p=${page + 1}">Más antiguos →</a>` : ''}</p>` : ''}`
+    : err ? '' : html`<p class="muted">No hay mensajes.</p>`}`));
+});
+r.get('/bandeja/:uid(\\d+)', auth.requireAdmin, async (req, res) => {
+  const IB = require('../inbox');
+  let m = null;
+  try { m = await IB.get(Number(req.params.uid)); } catch (e) { return back(res, '/admin/bandeja', `No se pudo abrir: ${e.message}`, true); }
+  if (!m) return back(res, '/admin/bandeja', 'Ese mensaje ya no está', true);
+  const imgs = req.query.img === '1';
+  // Imágenes incrustadas (cid:) como data:, para que se vean sin salir a internet
+  let body = m.html;
+  if (body) for (const a of m.attachments) if (a.content && a.size < 2e6 && /^image\//.test(a.type)) {
+    const cidRe = new RegExp(`cid:${String(a.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi');
+    body = body.replace(cidRe, `data:${a.type};base64,${a.content.toString('base64')}`);
+  }
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${imgs ? ' https: http:' : ''};`;
+  const doc = body
+    ? `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}img{max-width:100%;height:auto}</style></head><body>${body}</body></html>`
+    : `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff;white-space:pre-wrap;word-wrap:break-word}</style></head><body>${String(m.text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</body></html>`;
+  const remote = m.html && /<img[^>]+src=["']?https?:/i.test(m.html);
+  send(res, adminPage(req, m.subject, html`<p><a href="/admin/bandeja">← Correo recibido</a></p>
+    <section class="panel bx-head">
+      <dl class="bx-meta"><dt>De</dt><dd>${m.from}</dd><dt>Para</dt><dd>${m.to}</dd>${m.cc ? html`<dt>Copia</dt><dd>${m.cc}</dd>` : ''}${m.replyTo ? html`<dt>Responder a</dt><dd>${m.replyTo}</dd>` : ''}<dt>Fecha</dt><dd>${bxWhen(m.date)}</dd></dl>
+      <div class="actions">
+        ${(() => { const to = (m.replyTo || m.from).match(/[^<\s]+@[^>\s]+/); return to ? html`<a class="btn small" href="mailto:${to[0]}?subject=${encodeURIComponent('Re: ' + m.subject)}">Responder</a>` : ''; })()}
+        ${remote && !imgs ? html`<a class="btn small ghost" href="/admin/bandeja/${m.uid}?img=1">Mostrar imágenes de internet</a>` : ''}
+        <form method="post" action="/admin/bandeja/${m.uid}/borrar" class="inline" onsubmit="return confirm('¿Mandar este mensaje a la papelera del buzón?')"><button class="btn small ghost danger">Borrar</button></form>
+      </div>
+      ${m.attachments.length ? html`<p class="bx-atts">${m.attachments.map(a => html`<a class="pill" href="/admin/bandeja/${m.uid}/adjunto/${a.i}">📎 ${a.name} <small>${bxSize(a.size)}</small></a> `)}</p>` : ''}
+    </section>
+    <iframe class="bx-body" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${doc}" title="Contenido del mensaje"></iframe>`));
+});
+r.get('/bandeja/:uid(\\d+)/adjunto/:i(\\d+)', auth.requireAdmin, async (req, res) => {
+  try {
+    const m = await require('../inbox').get(Number(req.params.uid)); const a = m && m.attachments[Number(req.params.i)];
+    if (!a) return res.status(404).send('No existe');
+    res.set('Content-Type', 'application/octet-stream');
+    res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(a.name)}`);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.send(a.content);
+  } catch (e) { res.status(500).send('No se pudo descargar'); }
+});
+r.post('/bandeja/:uid(\\d+)/borrar', auth.requireAdmin, async (req, res) => {
+  try { await require('../inbox').remove(Number(req.params.uid)); back(res, '/admin/bandeja', 'Mensaje borrado'); }
+  catch (e) { back(res, '/admin/bandeja', `No se pudo borrar: ${e.message}`, true); }
 });
 r.get('/conexiones', (req, res) => {
   const last = db.prepare("SELECT * FROM sync_log ORDER BY id DESC LIMIT 1").get();

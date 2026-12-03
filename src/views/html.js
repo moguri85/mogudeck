@@ -125,6 +125,7 @@ const NAV = [
   { g: 'Sistema', items: [
     ['/admin/ajustes', 'Ajustes', 'admin'],
     ['/admin/conexiones', 'Conexiones', 'staff', null, ['/admin/magic', '/admin/riftbound', '/admin/log']],
+    ['/admin/bandeja', 'Correo recibido', 'admin'],
     ['/admin/usuarios', 'Usuarios del admin', 'admin'],
     ['/admin/copias', 'Copias de seguridad', 'admin'],
     ['/admin/guia', 'Ayuda Melee', 'staff'],
@@ -147,6 +148,7 @@ const NAV_BADGES = {
   '/admin': () => [require('../syncwarn').count(), 'Avisos de sincronización'],
   '/admin/comunidad': () => [require('../db').feature('moments') ? require('../community').momentsPending() : 0, 'Fotos por revisar'],
   '/admin/jugadores': () => [require('../accounts').pendingCount(), 'Solicitudes pendientes'],
+  '/admin/bandeja': () => [require('../inbox').unread(), 'Correos sin leer'],
 };
 function sideNav(user, s, active) {
   const ok = n => (n[2] === 'staff' || user.role === 'admin') && (!n[3] || s['feature_' + n[3]] === '1');
