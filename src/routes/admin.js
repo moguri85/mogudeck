@@ -133,7 +133,11 @@ r.get('/correo', auth.requireAdmin, (req, res) => {
 });
 r.post('/correo/prueba', auth.requireAdmin, async (req, res) => {
   try {
-    await require('../mailer').send({ to: String(req.body.to || '').trim().slice(0, 120), subject: 'Prueba de correo · MoguDeck', text: 'Si lees esto, el correo de la web funciona.' });
+    const { absUrl } = require('../views/html');
+    const m = require('../mailtpl').build({ base: absUrl(req, ''), title: 'El correo funciona', preheader: 'Prueba de correo de la web de torneos.',
+      paras: ['Si lees esto, la web ya puede enviar correos: por ejemplo, el enlace para cambiar la contraseña cuando a alguien se le olvida.'],
+      button: { label: 'Abrir la web', url: absUrl(req, '/') }, after: ['Este correo es solo una prueba enviada desde el panel de administración.'] });
+    await require('../mailer').send({ to: String(req.body.to || '').trim().slice(0, 120), subject: 'Prueba de correo · MoguDeck', text: m.text, html: m.html });
     back(res, '/admin/correo', 'Correo de prueba enviado');
   } catch (e) { back(res, '/admin/correo', `No se pudo enviar: ${e.message}`, true); }
 });

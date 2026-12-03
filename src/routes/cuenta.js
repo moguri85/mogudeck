@@ -88,9 +88,13 @@ r.post('/cuenta/olvide', async (req, res) => {
       const { absUrl } = require('../views/html'), shop = require('../db').settings().store_name || 'la tienda';
       const url = absUrl(req, f.link);
       // Se envía por detrás: la respuesta no tarda más (ni dice nada) exista o no la cuenta
-      M.send({ to: f.acc.email, subject: `Cambia tu contraseña · ${shop}`,
-        text: `Hola, ${f.acc.name}:\n\nPara poner una contraseña nueva en tu cuenta de ${shop}, abre este enlace (sirve una vez y caduca en 48 horas):\n${url}\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.`,
-        html: `<p>Hola, ${String(f.acc.name).replace(/[<>&"]/g, '')}:</p><p>Para poner una contraseña nueva en tu cuenta de ${String(shop).replace(/[<>&"]/g, '')}, pulsa aquí (sirve una vez y caduca en 48 horas):</p><p><a href="${url}" style="background:#f47700;color:#000;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600">Poner contraseña nueva</a></p><p style="color:#666;font-size:13px">Si el botón no va, copia esta dirección: ${url}</p><p style="color:#666;font-size:13px">Si no lo has pedido tú, no hagas nada: tu contraseña sigue igual.</p>` }).catch(() => { /* queda en el registro */ });
+      const T = require('../mailtpl'), base = absUrl(req, '');
+      const m = T.build({ base, title: 'Cambia tu contraseña', preheader: 'Tu enlace para poner una contraseña nueva (caduca en 48 horas).',
+        hello: `Hola, ${f.acc.name}:`,
+        paras: [`Nos has pedido cambiar la contraseña de tu cuenta en la web de torneos de ${T.esc(shop)}. Pulsa el botón y elige una nueva.`],
+        button: { label: 'Poner contraseña nueva', url },
+        after: ['El enlace sirve una sola vez y caduca en 48 horas.', 'Si no lo has pedido tú, no hagas nada: tu contraseña sigue siendo la misma.'] });
+      M.send({ to: f.acc.email, subject: `Cambia tu contraseña · ${shop}`, text: m.text, html: m.html }).catch(() => { /* queda en el registro */ });
     }
     back(res, '/cuenta/olvide', done);
   } catch (e) { back(res, '/cuenta/olvide', e.message, true); }
