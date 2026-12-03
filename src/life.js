@@ -55,14 +55,14 @@ function podInfo(eventId, podId) {
   return { pod, players };
 }
 // Dos Cabezas: 60 vidas y veneno compartidos por la pareja; 30 de daño de comandante a un jugador elimina a la pareja. Los turnos son por pareja.
-const LIM_FFA = { cmd: 21, poison: 10 }, LIM_2HG = { cmd: 30, poison: 60 };
+const LIM_FFA = { cmd: 21, poison: 10 }, LIM_2HG = { cmd: 31, poison: 60 };
 function fresh(ev, players) {
   const two = C.is2hg(ev) && players.length === 4;
   const start = two ? 60 : [20, 25, 30, 40].includes(ev.life_start) ? ev.life_start : 40;
   return { start, mode: two ? '2hg' : 'ffa', lim: two ? LIM_2HG : LIM_FFA,
     players: players.map(p => ({ id: p.id, name: C.pubName(p), deck: p.deck || '', seat: p.seat, team: two ? (p.seat <= 2 ? 0 : 1) : null, life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })), log: [], done: null, turn: null, tstats: {}, ot: null, monarch: null, init: null, day: null, startedAt: null };
 }
-const lim = st => st.lim || LIM_FFA;
+const lim = st => (st.mode === '2hg' ? { ...(st.lim || {}), ...LIM_2HG } : st.lim || LIM_FFA); // Dos Cabezas: 31 de comandante (también en partidas ya empezadas)
 const two = st => st.mode === '2hg';
 const mates = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
 const leader = (st, p) => (two(st) ? st.players.filter(q => q.team === p.team).sort((a, b) => a.seat - b.seat)[0] : p);

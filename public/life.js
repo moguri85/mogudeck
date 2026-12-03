@@ -49,7 +49,7 @@
   const home = CAS ? `${B}/` : `${B}/commander/${id}`;
   const nm = pid => esc(((st && st.players.find(p => p.id === pid)) || {}).name || '—');
   // Límites: 21 de comandante y 10 de veneno; en Dos Cabezas, 30 por jugador y 60 de veneno de la pareja (vidas compartidas)
-  const LIM = () => (st && st.lim) || { cmd: 21, poison: 10 };
+  const LIM = () => (st && st.mode === '2hg' ? { ...(st.lim || {}), cmd: 31 } : (st && st.lim) || { cmd: 21, poison: 10 });
   const TWO = () => !!(st && st.mode === '2hg');
   const matesOf = p => (TWO() ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
   const sameTeam = (a, b) => TWO() && a && b && a.team === b.team;
@@ -1178,7 +1178,7 @@
       }
       store.set('mt_life_casual_cfg', JSON.stringify({ n: two ? setupCfg().n : n, start: two ? setupCfg().start : start, names, cmds, combo: !!fd.get('combo'), mode }));
       st = { casual: true, startedAt: Date.now(), start, combo: fd.get('combo') ? 5 : 0, done: null, turn: null, tstats: {}, sudden: false, log: [], hist: [],
-        mode, lim: two ? { cmd: 30, poison: 60 } : { cmd: 21, poison: 10 },
+        mode, lim: two ? { cmd: 31, poison: 60 } : { cmd: 21, poison: 10 },
         players: Array.from({ length: n }, (_, i) => ({ id: i + 1, seat: i + 1, team: two ? (i < 2 ? 0 : 1) : null, name: names[i] || `Jugador ${i + 1}`, deck: cmds[i], life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })) };
       info = casInfo();
       lay = { order: [], rot: {} }; saveLay(); arts = {}; dismissed.clear();
