@@ -2429,3 +2429,7 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .rf-preset b { display: block; } .rf-preset small { color: var(--muted); } .rf-preset.on { border-color: #1d6b34; background: #eef8f1; }
 .rf-mini { width: 4.5em !important; display: inline-block !important; padding: 2px 6px !important; }
 @media (max-width: 600px) { .rf-preset { flex-direction: column; align-items: stretch; } }
+.rwlist { margin: 0; display: grid; gap: 8px; } .rwlist div { display: grid; grid-template-columns: minmax(110px, 30%) 1fr; gap: 10px; }
+.rwlist dt { font-weight: 700; color: #f47700; } .rwlist dd { margin: 0; } .rwextra { margin: 10px 0 0; white-space: pre-line; }
+@media (max-width: 520px) { .rwlist div { grid-template-columns: 1fr; gap: 0; } }
+.rwset { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; } .rwset .full { grid-column: 1 / -1; } @media (max-width: 600px) { .rwset { grid-template-columns: 1fr; } }

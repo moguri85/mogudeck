@@ -72,6 +72,23 @@ async function notifyFinal(req, ev) {
   await notify.send(`🏆 **Resultados — ${ev.name}**\n${st.map((p, i) => `${medals[i] || `${p.rank}.`} ${C.pubName(p)} (${p.points} pts)`).join('\n')}\n\n${absUrl(req, '/commander/' + ev.id)}`);
 }
 
+// ---------- Inscripción, premios y sorteo (todo junto) ----------
+function rewardsFields(ev) {
+  const rw = require('../rewards').of(ev);
+  return html`<fieldset class="full rwset"><legend>Inscripción, premios y sorteo</legend><input type="hidden" name="rw_form" value="1">
+    <label>Inscripción (€ por jugador)<input name="price" value="${ev.price_cents != null ? (ev.price_cents / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="Vacío: no se cobra"></label>
+    <label>Premio por participar (lo que se lleva cada uno)<input name="rw_part_prize" value="${rw.part_prize}" maxlength="160" placeholder="p. ej. 1 sobre de la expansión que elijas (máx. 7 €)"></label>
+    <label class="check-inline full"><input type="checkbox" name="rw_raffle" value="1" ${rw.raffle ? 'checked' : ''}> <span><b>Sorteo de sobres al acabar</b> (con vales que se ganan jugando)</span></label>
+    <label>Vales por participar<input type="number" name="rw_part_vales" min="0" max="20" value="${rw.part_vales}"></label>
+    <label><span>Vales por cada victoria<span class="hg-only"> (a cada uno de la pareja)</span></span><input type="number" name="rw_win_vales" min="0" max="20" value="${rw.win_vales}"></label>
+    <label>Sobres del sorteo: 1 por cada…<select name="rw_packs_per">${[1, 2, 3, 4, 5, 6, 8, 10].map(x => html`<option value="${x}" ${rw.packs_per === x ? 'selected' : ''}>${x === 1 ? '1 persona inscrita' : `${x} personas inscritas`}</option>`)}</select></label>
+    <label>Qué se sortea<input name="rw_raffle_prize" value="${rw.raffle_prize}" maxlength="80" placeholder="sobre de expansión pasada"></label>
+    <label class="check-inline full"><input type="checkbox" name="rw_pity" value="1" ${rw.pity ? 'checked' : ''}> <span><b>Piedad Acumulativa</b>: todos parten con 1 participación más sus vales; si no les toca, los vales pasan al siguiente torneo (si no vienen, no se gastan); si les toca, los pierden y vuelven a 1.</span></label>
+    <label class="full">Otros premios o notas (opcional)<textarea name="rw_extra" rows="2" maxlength="1000" placeholder="p. ej. Premio a la pareja ganadora: 2 sobres cada uno">${rw.extra}</textarea></label>
+    <label class="check-inline full"><input type="checkbox" name="rw_default" value="1"> Usar esto en los torneos nuevos</label>
+    <small class="muted full">Sale en la página pública como «Inscripción y premios». El sorteo se crea con esto desde el panel del torneo (Sorteo de sobres).</small></fieldset>`;
+}
+
 // ---------- Formulario de evento ----------
 function eventForm(ev, action) {
   const sel = (v, opts) => opts.map(([k, l]) => html`<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`);
@@ -81,13 +98,12 @@ function eventForm(ev, action) {
   return html`<form method="post" action="${action}" class="grid2 cmdform" data-fmt="${fmt}">
     <fieldset class="full fmtpick"><legend>Modalidad</legend>
       <label class="fmtopt"><input type="radio" name="format" value="ffa" ${fmt === 'ffa' ? 'checked' : ''}><span><b>Todos contra todos</b><small>Mesas de 4 y 3, cada uno por su cuenta.</small></span></label>
-      <label class="fmtopt"><input type="radio" name="format" value="2hg" ${fmt === '2hg' ? 'checked' : ''}><span><b>Gigante de Dos Cabezas</b><small>Por parejas: dos parejas por mesa, 60 vidas y veneno compartidos, 30 de daño de comandante por jugador, turnos por pareja. La pareja lleva mazos distintos.</small></span></label>
+      <label class="fmtopt"><input type="radio" name="format" value="2hg" ${fmt === '2hg' ? 'checked' : ''}><span><b>Gigante de Dos Cabezas</b><small>Por parejas: dos parejas por mesa, 60 vidas y veneno compartidos, 31 de daño de comandante a la pareja, turnos por pareja. La pareja lleva mazos distintos.</small></span></label>
       ${ev.id && C.rounds(ev.id).length ? html`<small class="warn full">El torneo ya tiene rondas: cambiar la modalidad ahora puede descuadrar la clasificación.</small>` : ''}
     </fieldset>
     <label>Nombre<input name="name" value="${ev.name || ''}" required placeholder="Commander de los viernes"></label>
     <label>Fecha y hora<input type="datetime-local" name="start_date" value="${local}"></label>
     <label>Torneo de Melee para inscripciones (ID, opcional)<input name="melee_tournament_id" value="${ev.melee_tournament_id || ''}" inputmode="numeric" placeholder="p. ej. 496459"></label>
-    <label>Precio (€)<input name="price" value="${ev.price_cents != null ? (ev.price_cents / 100).toFixed(2) : ''}" inputmode="decimal"></label>
     <label>Presupuesto máximo del mazo (€, opcional)<input name="budget" value="${ev.budget_cents != null ? (ev.budget_cents / 100).toFixed(0) : ''}" inputmode="decimal" placeholder="p. ej. 150"></label>
     <div class="full budgetrules"><b>Reglas del presupuesto</b> <small class="muted">(precio de la versión más barata de cada carta en Cardmarket)</small>
       <span class="small muted">Las tierras básicas no cuentan nunca (en cualquier idioma).</span>
@@ -127,6 +143,7 @@ function eventForm(ev, action) {
       <label>Plazas (opcional)<input type="number" name="max_players" min="3" max="500" value="${ev.max_players || ''}" placeholder="Sin límite"></label>
       <small class="muted full">Si se llenan las plazas, los siguientes quedan en lista de espera y suben solos cuando alguien se borra. Con precio, quedan «sin pagar» hasta que lo marques en la tienda.</small>
     </fieldset>
+    ${rewardsFields(ev)}
     <label class="check-inline"><input type="checkbox" name="public" value="1" ${ev.public ?? 1 ? 'checked' : ''}> Visible en la web pública y la TV</label>
     <label class="check-inline"><input type="checkbox" name="self_report" value="1" ${ev.self_report ?? 1 ? 'checked' : ''}> Los jugadores pueden reportar el resultado desde el móvil (la tienda lo confirma)</label>
     <p class="full small muted hg-only">Emparejamientos en Dos Cabezas: ronda 1 al azar entre parejas; después, por puntos y sin repetir pareja rival. Con número impar, descansa la que va peor sin descanso todavía.</p>
@@ -137,7 +154,7 @@ function eventForm(ev, action) {
     <fieldset class="full"><legend>Contador de vidas</legend>
       <p class="small muted ffa-only">Los jugadores abren el contador desde su mesa en el móvil: llevan vidas, daño de comandante y veneno, y al eliminar a alguien anotan quién lo ha hecho. Al quedar uno, envía el resultado con los puestos.</p>
       <p class="small muted hg-only">Los jugadores abren el contador desde su mesa en el móvil. Cada pareja lleva sus vidas juntas y el turno es de la pareja. Al quedar una pareja en pie, envía qué pareja ha ganado (gana o pierde, no hay más puestos).</p>
-      <p class="small muted hg-only">En Dos Cabezas: 60 vidas por pareja, veneno compartido (60 elimina) y 30 de daño de comandante a un jugador elimina a su pareja.</p>
+      <p class="small muted hg-only">En Dos Cabezas: 60 vidas por pareja, veneno compartido (60 elimina) y 31 de daño de comandante de un mismo comandante (compartido por la pareja) la elimina.</p>
       <label class="ffa-only">Vidas iniciales<select name="life_start">${[40, 30, 25, 20].map(n => html`<option value="${n}" ${(ev.life_start || 40) === n ? 'selected' : ''}>${n}</option>`)}</select></label>
       <label class="check-inline"><input type="checkbox" name="life_auto" value="1" ${ev.life_auto ? 'checked' : ''}> Los resultados del contador se anotan solos, sin confirmarlos la tienda</label>
       <label>Al acabar el tiempo de ronda<select name="time_mode"><option value="lap" ${(ev.time_mode || 'lap') === 'lap' ? 'selected' : ''}>Se termina la vuelta y muerte súbita</option><option value="extra" ${ev.time_mode === 'extra' ? 'selected' : ''}>Turnos extra</option></select></label>
@@ -150,7 +167,7 @@ function eventForm(ev, action) {
       <small class="muted full hg-only">Ejemplo: turno 5 de la 2ª pareja. En la vuelta 5, la pareja que empezó aún no puede y la segunda ya sí; desde la vuelta 6, las dos.</small>
       <small class="muted full ffa-only">Ejemplo: turno 5 del 3º jugador. En la vuelta 5, el 1º y el 2º aún no pueden y el 3º y el 4º ya sí; desde la vuelta 6, todos.</small>
     </fieldset>
-    <label class="full">Información para la página pública (premios, reglas, horario…)<textarea name="info" rows="6" class="rich">${ev.info || ''}</textarea></label>
+    <label class="full">Información para la página pública (reglas, horario…)<textarea name="info" rows="6" class="rich">${ev.info || ''}</textarea></label>
     ${ev.id ? require('../views/html').calTextButton(`c:${ev.id}`) : ''}
     <div class="full"><button class="btn">Guardar</button></div></form>
     <script>(function(){var fm=document.currentScript.previousElementSibling;fm.querySelectorAll('[name=format]').forEach(function(r){r.onchange=function(){fm.dataset.fmt=r.value}})})();</script>
@@ -247,6 +264,7 @@ r.post('/', (req, res) => {
     scoring, pts_win4, pts_win3, pts_loss, pts_places, bracket_max, legal_check, self_signup, max_players)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...eventParams(req.body)).lastInsertRowid;
   saveLife(id, req.body);
+  require('../rewards').save(id, req.body);
   back(res, `/admin/commander/${id}`, 'Evento creado');
 });
 
@@ -432,7 +450,7 @@ r.get('/:id', (req, res) => {
     <nav class="actions-links" aria-label="Enlaces del evento">
       <a href="/commander/${ev.id}" target="_blank">Página pública</a>
       <a href="/tv/c${ev.id}" target="_blank">TV</a>
-      <form method="post" action="/admin/sorteo/nuevo" class="inline"><input type="hidden" name="ref" value="c:${ev.id}"><button class="link">Sorteo de sobres</button></form>
+      ${(() => { const rf = require('../raffle').forRef(`c:${ev.id}`)[0]; return rf ? html`<a href="/admin/sorteo/${rf.id}">Sorteo de sobres</a>` : html`<form method="post" action="/admin/sorteo/nuevo" class="inline"><input type="hidden" name="ref" value="c:${ev.id}"><button class="link">Sorteo de sobres</button></form>`; })()}
       <a href="${base(ev)}/imprimir" target="_blank">Imprimir mesas</a>
       ${ev.status === 'setup' ? html`<a href="${base(ev)}/checkin-qr" target="_blank">QR de check-in</a>` : ''}
       <a href="/qr.svg?d=${encodeURIComponent(pub)}" target="_blank">QR</a>
@@ -544,6 +562,7 @@ r.post('/:id/ajustes', (req, res) => {
     three_pods=?, tiebreak=?, final_top4=?, price_cents=?, public=?, info=?, self_report=?, budget_cents=?, budget_ex_basics=?, budget_ex_commander=?, budget_lock=?,
     scoring=?, pts_win4=?, pts_win3=?, pts_loss=?, pts_places=?, bracket_max=?, legal_check=?, self_signup=?, max_players=? WHERE id = ?`).run(...eventParams(req.body), ev.id);
   saveLife(ev.id, req.body);
+  require('../rewards').save(ev.id, req.body);
   const up = C.promoteWaitlist(ev.id);
   if (up.length) notifyPromoted(req, C.getEvent(ev.id), up);
   back(res, req.query.volver === 'lista' ? '/admin/commander' : base(ev), 'Guardado');

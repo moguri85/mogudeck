@@ -131,6 +131,11 @@ const forRef = ref => db.prepare('SELECT * FROM raffles WHERE ref = ? ORDER BY i
 function create(ref, by) {
   const s = source(ref); if (!s) throw new Error('No existe ese torneo');
   const id = Number(db.prepare('INSERT INTO raffles (ref, title, packs, rules, created_by, base) VALUES (?, ?, 1, ?, ?, 1)').run(ref, `Sorteo de sobres · ${s.name}`, JSON.stringify(defRules()), by || null).lastInsertRowid);
+  if (/^c:/.test(ref)) { // Commander: lo que se configuró en el torneo (Inscripción, premios y sorteo)
+    const c = require('./rewards').raffleCfg(require('./commander').getEvent(Number(ref.slice(2))));
+    db.prepare("UPDATE raffles SET pity = ?, packs_per = ?, base = ?, rules = ?, mode = 'keep1', inherit = ?, save_left = 1, prize = ? WHERE id = ?").run(c.pity, c.packs_per, c.base, JSON.stringify(c.rules), c.pity, c.prize, id);
+    recalc(id); return id;
+  }
   if (require('./db').settings().raffle_default === 'pity') return applyPity(id), id;
   recalc(id);
   return id;

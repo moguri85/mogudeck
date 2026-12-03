@@ -702,6 +702,7 @@ r.get('/commander/:id', (req, res) => {
     </div>
     ${signupBox(req, ev)}
     ${(ev.budget_cents || ev.bracket_max || ev.legal_check) && ev.status === 'setup' ? budgetBox(ev) : ''}
+    ${(() => { const R = require('../rewards').lines(ev); return R.lines.length || R.extra ? html`<section class="infobox rwbox"><h2>Inscripción y premios</h2><dl class="rwlist">${R.lines.map(l => html`<div><dt>${l.k}</dt><dd>${l.v}</dd></div>`)}</dl>${R.extra ? html`<p class="rwextra">${R.extra}</p>` : ''}</section>` : ''; })()}
     ${ev.info && ev.status !== 'running' ? html`<section class="infobox"><h2>Información</h2>${infoHtml(`c:${ev.id}`, ev.info)}</section>` : ''}
     ${ev.status === 'setup' ? calBox(`c:${ev.id}`, !!ev.info) : ''}
     <div id="cmd" data-id="${ev.id}"></div>
