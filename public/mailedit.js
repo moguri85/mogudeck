@@ -59,11 +59,16 @@
       (r.value === 'fwd' ? f.to : f.querySelector('.me-area')).focus();
     }));
     const fi = f.querySelector('input[type=file]'), fl = f.querySelector('.bx-filelist');
-    if (fi && fl) fi.addEventListener('change', () => { fl.textContent = [...fi.files].map(x => x.name).join(', '); });
+    const kb = n => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+    if (fi && fl) fi.addEventListener('change', () => {
+      fl.innerHTML = ''; for (const x of fi.files) { const c = document.createElement('span'); c.className = 'bx-chip'; c.textContent = `${x.name} · ${kb(x.size)}`; fl.appendChild(c); }
+    });
   });
   // «Responder» arriba: baja al editor y pone el cursor
   document.querySelectorAll('[data-open-reply]').forEach(a => a.addEventListener('click', e => {
     const box = document.getElementById('responder'); if (!box) return; e.preventDefault();
+    const r = a.dataset.openReply && box.querySelector(`input[name=mode][value="${a.dataset.openReply}"]`);
+    if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change')); }
     box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     const ar = box.querySelector('.me-area'); if (ar) setTimeout(() => ar.focus(), 300);
   }));

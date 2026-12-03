@@ -45,62 +45,132 @@ function signature(req) {
   </td></tr></table>`;
 }
 
+// ---------- Iconos y piezas visuales ----------
+const svg = d => raw(`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
+const I = {
+  inbox: svg('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'),
+  sent: svg('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'),
+  quick: svg('<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>'),
+  pen: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
+  reply: svg('<path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>'),
+  replyAll: svg('<path d="m7 17-5-5 5-5"/><path d="m12 17-5-5 5-5"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/>'),
+  fwd: svg('<path d="m15 17 5-5-5-5"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>'),
+  trash: svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+  clip: svg('<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
+  img: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>'),
+  search: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+  back: svg('<path d="m15 18-6-6 6-6"/>'),
+  file: svg('<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/>'),
+  list: svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
+  olist: svg('<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>'),
+  quote: svg('<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2H4c-1.25 0-2 .75-2 1.97V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .01-1 1.03V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2h-4c-1.25 0-2 .75-2 1.97V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>'),
+  link: svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+  eraser: svg('<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>'),
+  heading: svg('<path d="M6 12h12M6 20V4M18 20V4"/>'),
+};
+// Avatar con la inicial y un color fijo por dirección (de la paleta de la web)
+const AV = ['#f47700', '#0f766e', '#7c3aed', '#b45309', '#be123c', '#1d4ed8', '#4d7c0f', '#334155'];
+function avatar(name, mail, big) {
+  const k = String(mail || name || '?').toLowerCase(); let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const ini = (String(name || mail || '?').replace(/["']/g, '').trim().match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+  return html`<span class="bx-av ${big ? 'big' : ''}" style="background:${AV[h % AV.length]}" aria-hidden="true">${ini}</span>`;
+}
+// «Hace 5 min», «11:07», «ayer», «lun 30», «12 nov»
+function shortWhen(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), now = new Date(), tz = { timeZone: config.tz };
+  const day = x => new Date(x).toLocaleDateString('en-CA', tz);
+  const diff = (now - d) / 60000;
+  if (diff < 60) return diff < 1 ? 'ahora' : `hace ${Math.floor(diff)} min`;
+  if (day(d) === day(now)) return d.toLocaleTimeString('es-ES', { ...tz, hour: '2-digit', minute: '2-digit' });
+  if (day(d) === day(now - 864e5)) return 'ayer';
+  if (now - d < 6 * 864e5) return d.toLocaleDateString('es-ES', { ...tz, weekday: 'short', day: 'numeric' });
+  return d.toLocaleDateString('es-ES', { ...tz, day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+}
+function group(ms) {
+  const tz = { timeZone: config.tz }, day = x => new Date(x).toLocaleDateString('en-CA', tz), now = Date.now();
+  if (day(ms) === day(now)) return 'Hoy';
+  if (day(ms) === day(now - 864e5)) return 'Ayer';
+  if (now - ms < 7 * 864e5) return 'Esta semana';
+  if (now - ms < 31 * 864e5) return 'Este mes';
+  return 'Más antiguos';
+}
+function shell(req, title, f, body, { unread = 0 } = {}) {
+  const tab = (k, href, icon, label, n) => html`<a href="${href}" class="${f === k ? 'on' : ''}">${icon}<span>${label}</span>${n ? html`<b class="bx-count">${n}</b>` : ''}</a>`;
+  return adminPage(req, title, html`<div class="bx">
+    <header class="bx-bar">
+      <div class="bx-box">${avatar('hola', IB().cfg().user)}<div><b>Correo</b><small>${IB().cfg().user}</small></div></div>
+      <nav class="bx-folders" aria-label="Carpetas">${tab('inbox', '/admin/bandeja', I.inbox, 'Recibidos', unread)}${tab('sent', '/admin/bandeja?f=sent', I.sent, 'Enviados')}${tab('quick', '/admin/bandeja/respuestas', I.quick, 'Respuestas y firma')}</nav>
+      <a class="jbtn bx-write" href="/admin/bandeja/nuevo">${I.pen}<span>Escribir</span></a>
+    </header>
+    ${body}</div>`);
+}
+
 // ---------- Bandeja ----------
-const folderTabs = f => html`<nav class="tabs ptabs"><a href="/admin/bandeja" class="${f === 'inbox' ? 'on' : ''}">Recibidos</a><a href="/admin/bandeja?f=sent" class="${f === 'sent' ? 'on' : ''}">Enviados</a><a href="/admin/bandeja/respuestas">Respuestas rápidas y firma</a></nav>`;
 r.get('/bandeja', async (req, res) => {
-  const f = fol(req.query.f), page = Math.max(1, Number(req.query.p) || 1), per = 30;
+  const f = fol(req.query.f), page = Math.max(1, Number(req.query.p) || 1), per = 30, q = String(req.query.q || '').trim().slice(0, 80);
   if (!IB().enabled()) return send(res, adminPage(req, 'Correo', html`<section class="panel"><p>El correo no está configurado (faltan SMTP_* o IMAP_* en el <code>.env</code>). <a href="/admin/correo">Ver Conexiones › Correo</a></p></section>`));
   let L = null, err = null;
-  try { L = await IB().list(page, per, f); } catch (e) { err = e.message; }
+  try { L = await IB().list(page, per, f, q); } catch (e) { err = e.message; }
   const pages = L ? Math.max(1, Math.ceil(L.total / per)) : 1;
-  send(res, adminPage(req, 'Correo', html`${folderTabs(f)}
-    <div class="bx-top"><p class="muted">Buzón <b>${IB().cfg().user}</b>${L ? ` · ${L.total} ${L.total === 1 ? 'mensaje' : 'mensajes'}` : ''}. Solo lo ven los administradores.</p>
-      <a class="jbtn" href="/admin/bandeja/nuevo">Escribir</a></div>
+  const unread = f === 'inbox' && L ? L.items.filter(m => !m.seen).length : 0;
+  let last = '';
+  const qs = x => `/admin/bandeja?${new URLSearchParams({ ...(f === 'sent' ? { f } : {}), ...(q ? { q } : {}), ...(x > 1 ? { p: x } : {}) })}`;
+  send(res, shell(req, 'Correo', f, html`
+    <form class="bx-search" method="get" action="/admin/bandeja" role="search">${f === 'sent' ? html`<input type="hidden" name="f" value="sent">` : ''}
+      ${I.search}<input type="search" name="q" value="${q}" placeholder="Buscar por remitente, asunto o texto…" aria-label="Buscar correo">${q ? html`<a href="/admin/bandeja${f === 'sent' ? '?f=sent' : ''}" class="bx-clear">Quitar</a>` : ''}</form>
     ${err ? html`<div class="flash err">No se pudo abrir el buzón: ${err}</div>` : ''}
-    ${L && L.items.length ? html`<div class="bx-list">${L.items.map(m => html`<a class="bx-row ${m.seen || f === 'sent' ? '' : 'new'}" href="/admin/bandeja/${m.uid}${f === 'sent' ? '?f=sent' : ''}">
-        <span class="bx-from">${f === 'sent' ? html`Para: ${m.to}` : m.fromName || m.from}</span>
-        <span class="bx-subj">${m.answered ? html`<span class="bx-ans" title="Contestado">↩</span> ` : ''}${m.subject}${m.att ? html` <span class="pill">adjunto</span>` : ''}</span><span class="bx-date">${when(m.date)}</span></a>`)}</div>
-      ${pages > 1 ? html`<p class="bx-pages">${page > 1 ? html`<a href="/admin/bandeja?f=${f}&p=${page - 1}">← Más nuevos</a>` : ''} <span class="muted">Página ${page} de ${pages}</span> ${page < pages ? html`<a href="/admin/bandeja?f=${f}&p=${page + 1}">Más antiguos →</a>` : ''}</p>` : ''}`
-    : err ? '' : html`<p class="muted">No hay mensajes.</p>`}`));
+    ${L && L.items.length ? html`<div class="bx-list">${L.items.map(m => {
+        const g = q ? '' : group(m.date), head = g && g !== last ? html`<div class="bx-group">${g}</div>` : ''; last = g || last;
+        const who = f === 'sent' ? (m.toName || m.toAddr) : (m.fromName || m.fromAddr), mail = f === 'sent' ? m.toAddr : m.fromAddr;
+        return html`${head}<a class="bx-row ${m.seen || f === 'sent' ? '' : 'new'}" href="/admin/bandeja/${m.uid}${f === 'sent' ? '?f=sent' : ''}">
+          ${avatar(who, mail)}
+          <span class="bx-main"><span class="bx-line"><b class="bx-from">${f === 'sent' ? html`<small>Para</small> ` : ''}${who}</b><time class="bx-date" title="${when(m.date)}">${shortWhen(m.date)}</time></span>
+            <span class="bx-line"><span class="bx-subj">${m.subject}</span><span class="bx-icons">${m.answered ? html`<span title="Contestado" class="bx-i ans">${I.reply}</span>` : ''}${m.att ? html`<span title="Con adjuntos" class="bx-i">${I.clip}</span>` : ''}</span></span></span></a>`;
+      })}</div>
+      <p class="bx-pages">${page > 1 ? html`<a class="btn small ghost" href="${qs(page - 1)}">← Más nuevos</a>` : ''}<span class="muted">${q ? `${L.total} ${L.total === 1 ? 'resultado' : 'resultados'}` : `${L.total} ${L.total === 1 ? 'mensaje' : 'mensajes'}`}${pages > 1 ? ` · página ${page} de ${pages}` : ''}</span>${page < pages ? html`<a class="btn small ghost" href="${qs(page + 1)}">Más antiguos →</a>` : ''}</p>`
+    : err ? '' : html`<div class="bx-empty">${f === 'sent' ? I.sent : I.inbox}<p>${q ? `Nada coincide con «${q}».` : f === 'sent' ? 'Aún no has enviado nada desde aquí.' : 'No hay mensajes. Cuando alguien escriba a hola@, aparecerá aquí.'}</p></div>`}`, { unread }));
 });
 
 // Editor (lo usan la respuesta dentro del mensaje y «Escribir»)
 function composer(req, o) {
   const qs = quick();
+  const MI = { reply: I.reply, all: I.replyAll, fwd: I.fwd };
   return html`<form method="post" action="/admin/bandeja/enviar" enctype="multipart/form-data" class="bx-compose" data-compose data-reload>
     <input type="hidden" name="uid" value="${o.uid || ''}"><input type="hidden" name="f" value="${o.folder || 'inbox'}">
     ${o.modes ? html`<div class="bx-modes" role="radiogroup" aria-label="Tipo de respuesta">${o.modes.map((m, i) => html`<label class="${i ? '' : 'on'}"><input type="radio" name="mode" value="${m.k}" ${i ? '' : 'checked'}
-        data-to="${m.to}" data-cc="${m.cc}" data-subject="${m.subject}"> ${m.label}</label>`)}</div>` : html`<input type="hidden" name="mode" value="new">`}
-    <div class="bx-fields">
-      <label>Para<input name="to" value="${o.to || ''}" required autocomplete="off" placeholder="nombre@correo.com, otra@correo.com"></label>
-      <label>Copia<input name="cc" value="${o.cc || ''}" autocomplete="off" placeholder="(opcional)"></label>
-      <label>Asunto<input name="subject" value="${o.subject || ''}" required maxlength="200"></label>
-    </div>
-    <div class="me" data-mail-editor data-name="html" data-first="${o.firstName || ''}">
-      <div class="me-bar" role="toolbar" aria-label="Formato">
-        <button type="button" data-cmd="bold" title="Negrita (Ctrl+B)"><b>N</b></button>
-        <button type="button" data-cmd="italic" title="Cursiva (Ctrl+I)"><i>K</i></button>
-        <button type="button" data-cmd="underline" title="Subrayado (Ctrl+U)"><u>S</u></button>
-        <span class="me-sep"></span>
-        <button type="button" data-cmd="formatBlock" data-arg="h3" title="Título">T</button>
-        <button type="button" data-cmd="insertUnorderedList" title="Lista">•</button>
-        <button type="button" data-cmd="insertOrderedList" title="Lista numerada">1.</button>
-        <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="Cita">❝</button>
-        <span class="me-sep"></span>
-        <button type="button" data-link title="Enlace (Ctrl+K)">🔗</button>
-        <button type="button" data-cmd="foreColor" data-arg="#f47700" title="Naranja"><span style="color:#f47700">A</span></button>
-        <button type="button" data-cmd="removeFormat" title="Quitar formato">⌫</button>
-        ${qs.length ? html`<select class="me-quick" aria-label="Respuesta rápida"><option value="">Respuesta rápida…</option>${qs.map((q, i) => html`<option value="${i}">${q.t}</option>`)}</select>` : ''}
+        data-to="${m.to}" data-cc="${m.cc}" data-subject="${m.subject}">${MI[m.k] || ''}<span>${m.label}</span></label>`)}</div>` : html`<input type="hidden" name="mode" value="new">`}
+    <div class="bx-sheet">
+      <label class="bx-f"><span>Para</span><input name="to" value="${o.to || ''}" required autocomplete="off" placeholder="nombre@correo.com"></label>
+      <label class="bx-f"><span>Cc</span><input name="cc" value="${o.cc || ''}" autocomplete="off" placeholder="(opcional)"></label>
+      <label class="bx-f"><span>Asunto</span><input name="subject" value="${o.subject || ''}" required maxlength="200" class="bx-subjin"></label>
+      <div class="me" data-mail-editor data-name="html" data-first="${o.firstName || ''}">
+        <div class="me-bar" role="toolbar" aria-label="Formato">
+          <button type="button" data-cmd="bold" title="Negrita (Ctrl+B)" aria-label="Negrita"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Cursiva (Ctrl+I)" aria-label="Cursiva"><i style="font-family:Georgia,serif">I</i></button>
+          <button type="button" data-cmd="underline" title="Subrayado (Ctrl+U)" aria-label="Subrayado"><u>U</u></button>
+          <span class="me-sep"></span>
+          <button type="button" data-cmd="formatBlock" data-arg="h3" title="Título" aria-label="Título">${I.heading}</button>
+          <button type="button" data-cmd="insertUnorderedList" title="Lista" aria-label="Lista">${I.list}</button>
+          <button type="button" data-cmd="insertOrderedList" title="Lista numerada" aria-label="Lista numerada">${I.olist}</button>
+          <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="Cita" aria-label="Cita">${I.quote}</button>
+          <span class="me-sep"></span>
+          <button type="button" data-link title="Enlace (Ctrl+K)" aria-label="Enlace">${I.link}</button>
+          <button type="button" data-cmd="foreColor" data-arg="#f47700" title="Destacar en naranja" aria-label="Naranja"><span class="me-dot"></span></button>
+          <button type="button" data-cmd="removeFormat" title="Quitar formato" aria-label="Quitar formato">${I.eraser}</button>
+          ${qs.length ? html`<label class="me-quickw">${I.quick}<select class="me-quick" aria-label="Respuesta rápida"><option value="">Respuesta rápida</option>${qs.map((q, i) => html`<option value="${i}">${q.t}</option>`)}</select></label>` : ''}
+        </div>
+        <div class="me-area" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mensaje" data-placeholder="Escribe tu mensaje…">${raw(o.body || '')}</div>
+        <input type="hidden" name="html">
+        ${qs.length ? raw(`<script type="application/json" class="me-quick-data">${JSON.stringify(qs.map(q => q.h)).replace(/</g, '\\u003c')}</script>`) : ''}
       </div>
-      <div class="me-area" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mensaje" data-placeholder="Escribe aquí…">${raw(o.body || '')}</div>
-      <input type="hidden" name="html">
-      ${qs.length ? raw(`<script type="application/json" class="me-quick-data">${JSON.stringify(qs.map(q => q.h)).replace(/</g, '\\u003c')}</script>`) : ''}
-    </div>
-    <div class="bx-foot">
-      <label class="bx-files">📎 Adjuntar<input type="file" name="files" multiple hidden></label><span class="bx-filelist small muted"></span>
-      <label class="check-inline small"><input type="checkbox" name="sig" value="1" checked> Añadir firma</label>
-      <details class="bx-saveq small"><summary>Guardar como respuesta rápida</summary><input name="quick_name" maxlength="60" placeholder="Nombre (p. ej. «Horario de la tienda»)"></details>
-      <button class="jbtn bx-send">Enviar</button>
+      <div class="bx-filelist" aria-live="polite"></div>
+      <div class="bx-foot">
+        <button class="jbtn bx-send">${I.sent}<span>Enviar</span></button>
+        <label class="bx-tool" title="Adjuntar archivos">${I.clip}<span>Adjuntar</span><input type="file" name="files" multiple hidden></label>
+        <label class="bx-switch" title="Añadir la firma al final"><input type="checkbox" name="sig" value="1" checked><span class="bx-sw"></span><span>Firma</span></label>
+        <details class="bx-saveq"><summary>${I.quick}<span>Guardar como respuesta rápida</span></summary><input name="quick_name" maxlength="60" placeholder="Nombre, p. ej. «Horario de la tienda»"></details>
+      </div>
     </div>
   </form>`;
 }
@@ -116,39 +186,47 @@ r.get('/bandeja/:uid(\\d+)', async (req, res) => {
     body = body.replace(new RegExp(`cid:${String(a.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), `data:${a.type};base64,${a.content.toString('base64')}`);
   }
   const csp = `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${imgs ? ' https: http:' : ''};`;
+  const base = 'body{font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:4px 2px;color:#1a1a1a;background:#fff}img{max-width:100%;height:auto}a{color:#c25e00}blockquote{border-left:3px solid #f47700;margin:8px 0;padding-left:12px;color:#555}';
   const doc = body
-    ? `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}img{max-width:100%;height:auto}</style></head><body>${body}</body></html>`
-    : `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff;white-space:pre-wrap;word-wrap:break-word}</style></head><body>${escT(m.text)}</body></html>`;
+    ? `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>${base}</style></head><body>${body}</body></html>`
+    : `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${base}body{white-space:pre-wrap;word-wrap:break-word}</style></head><body>${escT(m.text)}</body></html>`;
   const remote = m.html && /<img[^>]+src=["']?https?:/i.test(m.html);
   const me = String(IB().cfg().user || '').toLowerCase();
   const who = m.replyToAddr || m.fromAddr;
   const all = [...m.toAddrs, ...m.ccAddrs].filter(a => a && a.toLowerCase() !== me && a.toLowerCase() !== who.toLowerCase());
   const re = /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`, fw = /^(rv|fwd?):/i.test(m.subject) ? m.subject : `Rv: ${m.subject}`;
-  const first = (String(m.from).replace(/<.*>/, '').replace(/"/g, '').trim().split(/\s+/)[0] || '').replace(/@.*/, '');
+  const fromName = String(m.from).replace(/<.*>/, '').replace(/"/g, '').trim() || m.fromAddr;
+  const first = (fromName.split(/\s+/)[0] || '').replace(/@.*/, '');
   const modes = f === 'sent' ? [{ k: 'fwd', label: 'Reenviar', to: '', cc: '', subject: fw }]
     : [{ k: 'reply', label: 'Responder', to: who, cc: '', subject: re },
       ...(all.length ? [{ k: 'all', label: 'Responder a todos', to: who, cc: all.join(', '), subject: re }] : []),
       { k: 'fwd', label: 'Reenviar', to: '', cc: '', subject: fw }];
-  send(res, adminPage(req, m.subject, html`<p><a href="/admin/bandeja${f === 'sent' ? '?f=sent' : ''}">← ${f === 'sent' ? 'Enviados' : 'Recibidos'}</a></p>
-    <section class="panel bx-head">
-      <dl class="bx-meta"><dt>De</dt><dd>${m.from}</dd><dt>Para</dt><dd>${m.to}</dd>${m.cc ? html`<dt>Copia</dt><dd>${m.cc}</dd>` : ''}${m.replyTo ? html`<dt>Responder a</dt><dd>${m.replyTo}</dd>` : ''}<dt>Fecha</dt><dd>${when(m.date)}${m.answered ? html` <span class="pill">↩ contestado</span>` : ''}</dd></dl>
-      <div class="actions">
-        <a class="jbtn small" href="#responder" data-open-reply>${f === 'sent' ? 'Reenviar' : 'Responder'}</a>
-        ${remote && !imgs ? html`<a class="btn small ghost" href="/admin/bandeja/${m.uid}?f=${f}&img=1">Mostrar imágenes de internet</a>` : ''}
-        <form method="post" action="/admin/bandeja/${m.uid}/borrar?f=${f}" class="inline" onsubmit="return confirm('¿Mandar este mensaje a la papelera del buzón?')"><button class="btn small ghost danger">Borrar</button></form>
-      </div>
-      ${m.attachments.length ? html`<p class="bx-atts">${m.attachments.map(a => html`<a class="pill" href="/admin/bandeja/${m.uid}/adjunto/${a.i}?f=${f}">📎 ${a.name} <small>${size(a.size)}</small></a> `)}</p>` : ''}
-    </section>
-    <iframe class="bx-body" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${doc}" title="Contenido del mensaje"></iframe>
-    <section class="panel bx-replybox" id="responder"><h2>${f === 'sent' ? 'Reenviar' : 'Contestar'}</h2>
+  const act = (k, icon, label) => html`<a class="bx-act" href="#responder" data-open-reply="${k}">${icon}<span>${label}</span></a>`;
+  send(res, shell(req, m.subject, f, html`
+    <article class="bx-msg">
+      <div class="bx-msgtop"><a class="bx-backl" href="/admin/bandeja${f === 'sent' ? '?f=sent' : ''}">${I.back}<span>${f === 'sent' ? 'Enviados' : 'Recibidos'}</span></a>
+        <div class="bx-acts">${f === 'sent' ? act('fwd', I.fwd, 'Reenviar') : html`${act('reply', I.reply, 'Responder')}${all.length ? act('all', I.replyAll, 'A todos') : ''}${act('fwd', I.fwd, 'Reenviar')}`}
+          <form method="post" action="/admin/bandeja/${m.uid}/borrar?f=${f}" class="inline" onsubmit="return confirm('¿Mandar este mensaje a la papelera del buzón?')"><button class="bx-act danger" title="Borrar">${I.trash}<span>Borrar</span></button></form></div></div>
+      <h1 class="bx-title">${m.subject}${m.answered ? html` <span class="bx-tag">${I.reply} Contestado</span>` : ''}</h1>
+      <div class="bx-sender">${avatar(fromName, m.fromAddr, true)}
+        <div class="bx-who"><b>${fromName}</b> <span class="muted">&lt;${m.fromAddr}&gt;</span>
+          <small class="muted">para ${m.to}${m.cc ? `, copia a ${m.cc}` : ''}${m.replyTo ? ` · responder a ${m.replyTo}` : ''}</small></div>
+        <time class="bx-when" title="${when(m.date)}">${when(m.date)}<small>${shortWhen(m.date)}</small></time></div>
+      ${remote && !imgs ? html`<div class="bx-note">${I.img}<span>Las imágenes de internet están ocultas para que no sepan que has abierto el correo.</span><a href="/admin/bandeja/${m.uid}?f=${f}&img=1">Mostrarlas</a></div>` : ''}
+      <iframe class="bx-body" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${doc}" title="Contenido del mensaje" data-autoh></iframe>
+      ${m.attachments.length ? html`<div class="bx-atts">${m.attachments.map(a => html`<a class="bx-att" href="/admin/bandeja/${m.uid}/adjunto/${a.i}?f=${f}"><span class="bx-atti">${I.file}</span><span><b>${a.name}</b><small>${size(a.size)}</small></span></a>`)}</div>` : ''}
+    </article>
+    <section class="bx-reply" id="responder">
+      <div class="bx-replyhead">${avatar('Tú', me)}<span>${f === 'sent' ? 'Reenviar este correo' : html`Contestar a <b>${fromName}</b>`}</span></div>
       ${composer(req, { uid: m.uid, folder: f, modes, to: modes[0].to, cc: modes[0].cc, subject: modes[0].subject, firstName: first, body: '<p><br></p>' })}
-      <p class="small muted">El mensaje original va citado debajo de tu respuesta. Se guarda en Enviados del buzón.</p></section>
+      <p class="small muted bx-hint">Tu mensaje lleva debajo el original citado y se guarda en Enviados.</p></section>
     <script src="/static/mailedit.js"></script>`));
 });
 
 r.get('/bandeja/nuevo', (req, res) => {
-  send(res, adminPage(req, 'Escribir correo', html`<p><a href="/admin/bandeja">← Correo</a></p>
-    <section class="panel">${composer(req, { to: String(req.query.to || '').slice(0, 300), subject: String(req.query.asunto || '').slice(0, 200), body: '<p><br></p>' })}</section>
+  send(res, shell(req, 'Escribir correo', 'new', html`
+    <section class="bx-reply"><div class="bx-replyhead">${avatar('Tú', IB().cfg().user)}<span>Nuevo correo desde <b>${IB().cfg().user}</b></span></div>
+      ${composer(req, { to: String(req.query.to || '').slice(0, 300), subject: String(req.query.asunto || '').slice(0, 200), body: '<p><br></p>' })}</section>
     <script src="/static/mailedit.js"></script>`));
 });
 
@@ -205,7 +283,7 @@ r.post('/bandeja/:uid(\\d+)/borrar', async (req, res) => {
 // ---------- Respuestas rápidas y firma ----------
 r.get('/bandeja/respuestas', (req, res) => {
   const qs = quick(), s = settings();
-  send(res, adminPage(req, 'Correo', html`${folderTabs('quick')}
+  send(res, shell(req, 'Correo', 'quick', html`
     <section class="panel"><h2>Firma</h2><p class="small muted">Va al final de cada correo que envíes desde aquí, con el nombre de MoguDeck y la dirección de la web debajo.</p>
       <form method="post" action="/admin/bandeja/firma" data-reload>
         <div class="me" data-mail-editor data-name="html"><div class="me-bar" role="toolbar"><button type="button" data-cmd="bold"><b>N</b></button><button type="button" data-cmd="italic"><i>K</i></button><button type="button" data-link>🔗</button></div>
