@@ -2421,3 +2421,6 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 
 .sidenav a.hasbadge { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sidenav a.hasbadge > .navbadge { flex: none; margin-left: 0; }
+.audres { font-weight: 600; color: #1d6b34; } .audres.bad { color: #b3261e; }
+.audsent { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; } .audsent span { background: #f4f4f4; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.audsent small { color: var(--muted); margin-right: 2px; }

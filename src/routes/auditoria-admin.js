@@ -23,16 +23,19 @@ r.get('/auditoria', (req, res) => {
     <section class="panel"><p class="small muted">Lo que se hace en el admin y lo que hacen los jugadores en la web (apuntarse, borrarse, mazos, check-in, reportar…):
       quién lo hizo, desde qué aparato, y el valor de antes y el de después de lo que cambió. Las contraseñas y claves nunca se guardan.</p>
       <form method="get" class="aform audfil">
-        <label>Zona<select name="area"><option value="">Todas</option>${AA.areas().map(a => html`<option ${f.area === a ? 'selected' : ''}>${a}</option>`)}</select></label>
+        <label>Zona<select name="area"><option value="">Todas</option>${AA.areas().map(a => html`<option value="${a.value}" ${f.area === a.value ? 'selected' : ''}>${a.label}</option>`)}</select></label>
         <label>Quién<select name="quien"><option value="">Todos</option>${Object.entries(KIND).map(([k, v]) => html`<option value="${k}" ${f.kind === k ? 'selected' : ''}>${v}</option>`)}</select></label>
         <label>Buscar (persona, torneo, valor…)<input name="q" value="${f.q}"></label>
         <button class="btn">Filtrar</button> <a class="btn ghost" href="/admin/auditoria/acciones.csv${qs({})}">Descargar CSV</a></form></section>
-    <section class="panel">${rows.length ? html`<div class="tablewrap"><table class="tbl aud"><thead><tr><th>Cuándo</th><th>Quién</th><th>Zona · acción</th><th>Antes → después</th></tr></thead><tbody>
+    <section class="panel">${rows.length ? html`<div class="tablewrap"><table class="tbl aud"><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead><tbody>
       ${rows.map(x => html`<tr class="${x.status >= 400 ? 'err' : ''}"><td class="nowrap">${when(x.at)}</td>
         <td>${x.actor}<br><small class="muted">${KIND[x.actor_kind] || x.actor_kind} · ${x.device || ''}</small></td>
-        <td>${x.area} · <b>${x.action}</b>${x.target ? html`<br><small>${x.target}</small>` : ''}</td>
+        <td><b>${x.action}</b><br><small class="muted">${x.area}${x.target ? html` · ${x.target}` : ''}</small></td>
         <td>${x.changes.length ? html`<ul class="audch">${x.changes.map(c => html`<li>${c.who ? html`<b>${c.who}</b> · ` : ''}${c.field}: <s>${c.from ?? '—'}</s> → <b>${c.to ?? '—'}</b></li>`)}</ul>`
-          : x.status >= 400 ? html`<span class="warn">No se hizo (error ${x.status})</span>` : html`<span class="muted">sin cambios guardados</span>`}</td></tr>`)}
+          : x.status >= 400 ? html`<span class="warn">No se hizo (error ${x.status})</span>` : ''}
+          ${!x.changes.length && x.result ? html`<div class="audres ${x.result.startsWith('✗') ? 'bad' : ''}">${x.result}</div>` : ''}
+          ${!x.changes.length && x.sent.length ? html`<div class="audsent">${x.sent.map(p => html`<span><small>${p.field}</small> ${p.value}</span>`)}</div>` : ''}
+          ${!x.changes.length && !x.result && !x.sent.length && x.status < 400 ? html`<span class="muted">Hecho</span>` : ''}</td></tr>`)}
       </tbody></table></div>
       ${rows.length === 200 ? html`<p><a class="btn ghost" href="${qs({ antes: rows[rows.length - 1].id })}">Más antiguas →</a></p>` : ''}` : html`<p class="muted">Todavía no hay acciones con esos filtros.</p>`}</section>`)));
 });
@@ -41,7 +44,7 @@ r.get('/auditoria/acciones.csv', (req, res) => {
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [['fecha', 'quien', 'tipo', 'aparato', 'zona', 'accion', 'objetivo', 'cambios', 'estado'].join(';')]
     .concat(rows.map(x => [new Date(x.at).toISOString(), x.actor, KIND[x.actor_kind] || x.actor_kind, x.device, x.area, x.action, x.target,
-      x.changes.map(c => `${c.who ? c.who + ': ' : ''}${c.field} ${c.from ?? '—'} → ${c.to ?? '—'}`).join(' | '), x.status].map(cell).join(';')));
+      x.changes.length ? x.changes.map(c => `${c.who ? c.who + ': ' : ''}${c.field} ${c.from ?? '—'} → ${c.to ?? '—'}`).join(' | ') : [x.result, ...x.sent.map(p => `${p.field}: ${p.value}`)].filter(Boolean).join(' | '), x.status].map(cell).join(';')));
   res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="auditoria.csv"').send('\ufeff' + lines.join('\n'));
 });
 
