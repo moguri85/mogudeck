@@ -48,7 +48,7 @@
   const mine = () => CAS || !!(me && pod && pod.players.some(x => x.id === me.id));
   const home = CAS ? `${B}/` : `${B}/commander/${id}`;
   const nm = pid => esc(((st && st.players.find(p => p.id === pid)) || {}).name || '—');
-  // Límites: 21 de comandante y 10 de veneno; en Dos Cabezas, 30 por jugador y 60 de veneno de la pareja (vidas compartidas)
+  // Límites: 21 de comandante y 10 de veneno; en Dos Cabezas, 31 por comandante a la pareja y 60 de veneno de la pareja (vidas compartidas)
   const LIM = () => (st && st.mode === '2hg' ? { ...(st.lim || {}), cmd: 31 } : (st && st.lim) || { cmd: 21, poison: 10 });
   const TWO = () => !!(st && st.mode === '2hg');
   const matesOf = p => (TWO() ? st.players.filter(q => q.team === p.team && q.id !== p.id) : []);
