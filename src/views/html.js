@@ -132,7 +132,7 @@ const NAV = [
 ];
 // Pestañas de Sistema › Conexiones (Melee, Magic, Riftbound y el registro de sincronización)
 function connTabs(cur) {
-  const t = [['/admin/conexiones', 'Melee', 'melee'], ['/admin/magic', 'Magic (EventLink)', 'magic'], ['/admin/riftbound', 'Riftbound', 'riftbound'], ['/admin/log', 'Registro', 'log']];
+  const t = [['/admin/conexiones', 'Melee', 'melee'], ['/admin/magic', 'Magic (EventLink)', 'magic'], ['/admin/riftbound', 'Riftbound', 'riftbound'], ['/admin/correo', 'Correo', 'correo'], ['/admin/log', 'Registro', 'log']];
   return html`<nav class="tabs ptabs" aria-label="Conexiones">${t.map(([h, l, k]) => html`<a href="${h}" class="${cur === k ? 'on' : ''}">${l}</a>`)}</nav>`;
 }
 // Interruptor de una función opcional (lo guarda Ajustes y vuelve a la página donde está)

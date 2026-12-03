@@ -1,0 +1,20 @@
+# /etc/nginx/sites-available/mogudeck.es — la web en su propio dominio (misma app que moguri.es/jupiter, puerto 3100).
+# Después: certbot --nginx -d mogudeck.es -d www.mogudeck.es --redirect   (añade el bloque 443 y el certificado)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name mogudeck.es www.mogudeck.es;
+
+    location = / { return 302 /jupiter/; }          # de momento solo hay una tienda
+    location = /jupiter { return 301 /jupiter/; }
+    location ^~ /jupiter/ {
+        proxy_pass http://127.0.0.1:3100/;          # la barra final quita el prefijo /jupiter
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+        client_max_body_size 12m;
+    }
+}

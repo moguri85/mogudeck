@@ -23,6 +23,8 @@ module.exports = {
   trustProxy: env('TRUST_PROXY', '1') === '1',
   cookieSecure: env('COOKIE_SECURE', '0') === '1',
   tz: env('TZ', 'Europe/Madrid'),
+  // Correo saliente (SMTP), p. ej. el del cPanel de GoDaddy. Sin SMTP_HOST no se envía nada
+  smtp: { host: env('SMTP_HOST', ''), port: Number(env('SMTP_PORT', 465)), user: env('SMTP_USER', ''), pass: env('SMTP_PASS', ''), from: env('MAIL_FROM', '') },
   // Ruta bajo la que se publica la web (p. ej. /jupiter). Vacío = raíz del dominio.
   basePath: ('/' + env('BASE_PATH', '').replace(/^\/+|\/+$/g, '')).replace(/^\/$/, ''),
 };

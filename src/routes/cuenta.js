@@ -31,7 +31,7 @@ function loginForm(req, err, email = '') {
         <button class="jbtn big">Entrar</button>
       </form>
       <p class="aalt">¿Aún no tienes cuenta? <a href="/registro${req.query.next ? `?next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Crear cuenta</a></p>
-      <p class="small muted">¿Has olvidado la contraseña? Pide en la tienda un enlace para cambiarla.</p>
+      ${require('../mailer').enabled() ? html`<p class="small"><a href="/cuenta/olvide">¿Has olvidado la contraseña?</a></p>` : html`<p class="small muted">¿Has olvidado la contraseña? Pide en la tienda un enlace para cambiarla.</p>`}
     </div>`);
 }
 r.get('/entrar', (req, res) => (req.account ? res.redirect(safeNext(req.query.next)) : res.send(loginForm(req))));
@@ -69,6 +69,32 @@ r.post('/registro', (req, res) => {
 });
 r.post('/salir', (req, res) => { A.logout(req, res); res.redirect('/'); });
 
+// He olvidado la contraseña: se manda por correo un enlace de un solo uso (si el correo está configurado)
+r.get('/cuenta/olvide', (req, res) => {
+  if (!require('../mailer').enabled()) return res.redirect('/entrar');
+  res.send(page('He olvidado la contraseña', html`<div class="authcard"><h1>He olvidado la contraseña</h1>
+    <p class="muted">Pon el email de tu cuenta y te mandamos un enlace para poner una nueva.</p>${flash(req)}
+    <form method="post" action="/cuenta/olvide" class="aform"><label>Email<input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+      <button class="jbtn big">Enviarme el enlace</button></form>
+    <p class="aalt"><a href="/entrar">← Volver a entrar</a></p></div>`));
+});
+r.post('/cuenta/olvide', async (req, res) => {
+  const M = require('../mailer');
+  if (!M.enabled()) return res.redirect('/entrar');
+  const done = 'Si ese email tiene cuenta, te hemos mandado un enlace (mira también en spam). Caduca en 48 horas.';
+  try {
+    const f = A.forgot(req, req.body.email);
+    if (f) {
+      const { absUrl } = require('../views/html'), shop = require('../db').settings().store_name || 'la tienda';
+      const url = absUrl(req, f.link);
+      // Se envía por detrás: la respuesta no tarda más (ni dice nada) exista o no la cuenta
+      M.send({ to: f.acc.email, subject: `Cambia tu contraseña · ${shop}`,
+        text: `Hola, ${f.acc.name}:\n\nPara poner una contraseña nueva en tu cuenta de ${shop}, abre este enlace (sirve una vez y caduca en 48 horas):\n${url}\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.`,
+        html: `<p>Hola, ${String(f.acc.name).replace(/[<>&"]/g, '')}:</p><p>Para poner una contraseña nueva en tu cuenta de ${String(shop).replace(/[<>&"]/g, '')}, pulsa aquí (sirve una vez y caduca en 48 horas):</p><p><a href="${url}" style="background:#f47700;color:#000;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600">Poner contraseña nueva</a></p><p style="color:#666;font-size:13px">Si el botón no va, copia esta dirección: ${url}</p><p style="color:#666;font-size:13px">Si no lo has pedido tú, no hagas nada: tu contraseña sigue igual.</p>` }).catch(() => { /* queda en el registro */ });
+    }
+    back(res, '/cuenta/olvide', done);
+  } catch (e) { back(res, '/cuenta/olvide', e.message, true); }
+});
 // Cambiar la contraseña con el enlace que da la tienda
 r.get('/cuenta/nueva-clave/:t', (req, res) => {
   const acc = A.byResetToken(req.params.t);

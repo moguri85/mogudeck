@@ -120,6 +120,23 @@ r.post('/sync', async (req, res) => {
   try { await sync.syncList(); back(res, '/admin', 'Sincronizado'); } catch (e) { back(res, '/admin', e.message, true); }
 });
 
+// Correo saliente (SMTP del .env): estado y correo de prueba. La contraseña nunca se muestra
+r.get('/correo', auth.requireAdmin, (req, res) => {
+  const M = require('../mailer'), c = config.smtp;
+  send(res, adminPage(req, 'Conexiones', html`${connTabs('correo')}
+    <section class="panel"><h2>Correo saliente</h2>
+      ${M.enabled() ? html`<p>Configurado: sale desde <b>${c.from || c.user}</b> por <b>${c.host}</b>:${c.port}.</p>
+        <p class="small muted">Se usa para que los jugadores puedan pedir un enlace si han olvidado la contraseña («¿Has olvidado la contraseña?» al entrar).</p>
+        <form method="post" action="/admin/correo/prueba" class="addone"><input type="email" name="to" required placeholder="Manda un correo de prueba a…" value="${req.user && req.user.email ? req.user.email : ''}"><button class="btn">Enviar prueba</button></form>`
+      : html`<p>Sin configurar. Pon en el <code>.env</code> del servidor <code>SMTP_HOST</code>, <code>SMTP_PORT</code> (465), <code>SMTP_USER</code>, <code>SMTP_PASS</code> y <code>MAIL_FROM</code>, y reinicia. Mientras tanto, los jugadores que olviden la contraseña la piden en la tienda (enlace desde Cuentas web).</p>`}
+    </section>`));
+});
+r.post('/correo/prueba', auth.requireAdmin, async (req, res) => {
+  try {
+    await require('../mailer').send({ to: String(req.body.to || '').trim().slice(0, 120), subject: 'Prueba de correo · MoguDeck', text: 'Si lees esto, el correo de la web funciona.' });
+    back(res, '/admin/correo', 'Correo de prueba enviado');
+  } catch (e) { back(res, '/admin/correo', `No se pudo enviar: ${e.message}`, true); }
+});
 r.get('/conexiones', (req, res) => {
   const last = db.prepare("SELECT * FROM sync_log ORDER BY id DESC LIMIT 1").get();
   const errs = db.prepare("SELECT * FROM sync_log WHERE level IN ('error', 'warn') ORDER BY id DESC LIMIT 5").all();

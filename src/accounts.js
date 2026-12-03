@@ -178,6 +178,16 @@ const sessions = accId => db.prepare('SELECT COUNT(*) c FROM account_sessions WH
 const closeSessions = accId => db.prepare('DELETE FROM account_sessions WHERE account_id = ?').run(accId);
 const allClaims = accId => db.prepare('SELECT * FROM account_claims WHERE account_id = ? ORDER BY id DESC').all(accId);
 
+// «He olvidado la contraseña»: si el email es de una cuenta, crea el enlace (como mucho uno cada 5 minutos por cuenta y pocos por IP).
+// Devuelve { acc, link } o null; quien llama siempre contesta lo mismo, exista o no la cuenta
+function forgot(req, email) {
+  if (tooMany(req.ip, 5)) throw new AccountError('Demasiados intentos. Prueba en 15 minutos.');
+  fail(req.ip);
+  const acc = db.prepare('SELECT * FROM accounts WHERE email = ?').get(String(email || '').trim().slice(0, 120));
+  if (!acc) return null;
+  if (acc.reset_expires && acc.reset_expires - 48 * 3600e3 > Date.now() - 5 * 60e3) return null; // acabamos de mandarle uno
+  return { acc, link: resetLink(acc.id) };
+}
 // Enlace de un solo uso para cambiar la contraseña (lo genera el staff y se lo pasa al jugador)
 function resetLink(accountId) {
   const t = crypto.randomBytes(24).toString('base64url');
@@ -287,6 +297,6 @@ const deleteDeck = (accId, id) => db.prepare('DELETE FROM account_decks WHERE ac
 
 module.exports = {
   AccountError, register, login, logout, middleware, get, keyOf, personKey, linked, changePassword, rename, update, setPassword, sessions, closeSessions, allClaims, shown, cleanNick,
-  resetLink, byResetToken, useReset, ownerOf, claims, requestClaim, cancelClaim, pendingClaims, pendingCount, approveClaim, rejectClaim,
+  resetLink, forgot, byResetToken, useReset, ownerOf, claims, requestClaim, cancelClaim, pendingClaims, pendingCount, approveClaim, rejectClaim,
   unlinkAccount, list, remove, decks, deck, saveDeck, deleteDeck,
 };
