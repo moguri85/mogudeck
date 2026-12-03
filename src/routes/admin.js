@@ -812,7 +812,7 @@ r.get('/cuentas', (req, res) => {
   const fichaOf = key => byKey.get(I.resolve(key));
   const reset = req.query.reset ? String(req.query.reset) : null;
   send(res, adminPage(req, 'Jugadores', html`${peopleTabs(req, 'cuentas')}
-    ${reset ? html`<div class="flash"><b>Enlace para cambiar la contraseña</b> (válido 48 h, un solo uso). Pásaselo al jugador por WhatsApp o Telegram:<br><code class="copyable">${absUrl(req, reset)}</code></div>` : ''}
+    ${reset ? html`<div class="flash"><b>${reset.startsWith('/entrar/') ? 'Enlace para entrar en su cuenta' : 'Enlace para cambiar la contraseña'}</b> (válido 48 h, un solo uso). Pásaselo al jugador por WhatsApp o Telegram:<br><code class="copyable">${absUrl(req, reset)}</code></div>` : ''}
     <section class="panel ${pend.length ? 'live' : ''}"><h2>Solicitudes para unir fichas (${pend.length})</h2>
       ${pend.length ? html`<p class="small muted">Comprueba que la persona es quien dice (por ejemplo, que te lo confirme en la tienda) antes de aprobar: al aprobar, su cuenta pasa a tener todo el historial de esa ficha.</p>
         <div class="claims">${pend.map(c => { const f = fichaOf(c.person_key); return html`<div class="claim">
@@ -837,7 +837,7 @@ r.post('/cuentas/solicitud/:id/aprobar', (req, res) => {
   catch (e) { back(res, '/admin/cuentas', e.message, true); }
 });
 r.post('/cuentas/solicitud/:id/rechazar', (req, res) => { A.rejectClaim(Number(req.params.id), req.user.username, req.body.reason); back(res, '/admin/cuentas', 'Solicitud rechazada'); });
-r.post('/cuentas/:id/clave', (req, res) => res.redirect(`/admin/cuentas/${Number(req.params.id)}?reset=` + encodeURIComponent(A.resetLink(Number(req.params.id)))));
+r.post('/cuentas/:id/clave', (req, res) => res.redirect(`/admin/cuentas/${Number(req.params.id)}?reset=` + encodeURIComponent((require('../mailer').enabled() ? A.staffLink : A.resetLink)(Number(req.params.id)))));
 r.post('/cuentas/:id/desunir', (req, res) => { A.unlinkAccount(Number(req.params.id)); back(res, safeBack(req.body.back, `/admin/cuentas/${Number(req.params.id)}`), 'Vínculo quitado'); });
 r.post('/cuentas/:id/unir', (req, res) => {
   const acc = A.get(Number(req.params.id));
@@ -866,7 +866,7 @@ r.get('/cuentas/:id', (req, res) => {
   const st = { pending: 'Pendiente', approved: 'Aprobada', rejected: 'Rechazada' };
   send(res, adminPage(req, `Cuenta · ${acc.name}`, html`${peopleTabs(req, 'cuentas')}
     <p><a href="/admin/cuentas">← Todas las cuentas</a></p>
-    ${reset ? html`<div class="flash"><b>Enlace para cambiar la contraseña</b> (válido 48 h, un solo uso). Pásaselo al jugador:<br><code class="copyable">${absUrl(req, reset)}</code></div>` : ''}
+    ${reset ? html`<div class="flash"><b>${reset.startsWith('/entrar/') ? 'Enlace para entrar en su cuenta' : 'Enlace para cambiar la contraseña'}</b> (válido 48 h, un solo uso). Pásaselo al jugador:<br><code class="copyable">${absUrl(req, reset)}</code></div>` : ''}
     <div class="stats"><div><b>${entries.filter(e => e.dropped_round == null && !e.waitlist).length}</b><span>torneos apuntado</span></div><div><b>${myDecks.length}</b><span>mazos guardados</span></div>
       <div><b>${A.sessions(acc.id)}</b><span>sesiones abiertas</span></div><div><b>${localAt(acc.last_login) || '—'}</b><span>último acceso</span></div></div>
     <div class="cols">
@@ -879,10 +879,11 @@ r.get('/cuentas/:id', (req, res) => {
           <div><button class="btn">Guardar</button></div>
           <small class="muted">El nombre y el nick nuevos se aplican también en sus torneos sin terminar. Alta: ${localAt(acc.created_at)}.</small></form>
       </section>
-      <section class="panel"><h2>Contraseña y acceso</h2>
-        <form method="post" action="/admin/cuentas/${acc.id}/nueva-clave" class="stack"><label>Poner una contraseña nueva<input type="text" name="password" minlength="8" autocomplete="off" placeholder="Mínimo 8 caracteres"></label>
+      <section class="panel"><h2>Acceso</h2>
+        ${require('../mailer').enabled() ? html`<p class="small muted">Entra con un enlace que le llega a <b>${acc.email}</b>${acc.email_verified ? ' (correo confirmado)' : ''}. Si no puede abrir el correo, genera un enlace y pásaselo tú.</p>
+        <form method="post" action="/admin/cuentas/${acc.id}/clave"><button class="btn small">Generar enlace para entrar</button></form>` : html`<form method="post" action="/admin/cuentas/${acc.id}/nueva-clave" class="stack"><label>Poner una contraseña nueva<input type="text" name="password" minlength="8" autocomplete="off" placeholder="Mínimo 8 caracteres"></label>
           <div><button class="btn small">Cambiar contraseña</button></div><small class="muted">Cierra sus sesiones abiertas. Díselo en persona.</small></form>
-        <form method="post" action="/admin/cuentas/${acc.id}/clave" style="margin-top:12px"><button class="btn small ghost">O generar un enlace para que la cambie él</button></form>
+        <form method="post" action="/admin/cuentas/${acc.id}/clave" style="margin-top:12px"><button class="btn small ghost">O generar un enlace para que la cambie él</button></form>`}
         <form method="post" action="/admin/cuentas/${acc.id}/sesiones" style="margin-top:8px"><button class="btn small ghost">Cerrar todas sus sesiones</button></form>
       </section>
     </div>

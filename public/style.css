@@ -2418,3 +2418,6 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .bx-f input::placeholder { color: #aaa; font-weight: 400; }
 .bx .me-area { text-align: left; }
 .bx .me.empty .me-area::before { left: 18px; top: 16px; }
+
+.sidenav a.hasbadge { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sidenav a.hasbadge > .navbadge { flex: none; margin-left: 0; }

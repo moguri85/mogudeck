@@ -153,7 +153,7 @@ const NAV_BADGES = {
 function sideNav(user, s, active) {
   const ok = n => (n[2] === 'staff' || user.role === 'admin') && (!n[3] || s['feature_' + n[3]] === '1');
   const badge = href => { try { return NAV_BADGES[href] ? NAV_BADGES[href]() : [0]; } catch (e) { return [0]; } };
-  const link = ([href, label, , , also]) => { const [n, t] = badge(href); return html`<a href="${href}" class="${active(href, also) ? 'on' : ''}">${label}${n ? html` <span class="navbadge" title="${t}">${n}</span>` : ''}</a>`; };
+  const link = ([href, label, , , also]) => { const [n, t] = badge(href); return html`<a href="${href}" class="${active(href, also) ? 'on' : ''}${n ? ' hasbadge' : ''}">${n ? html`<span>${label}</span><span class="navbadge" title="${t}">${n}</span>` : label}</a>`; };
   return NAV.map(n => {
     if (Array.isArray(n)) return ok(n) ? link(n) : '';
     const items = n.items.filter(ok); if (!items.length) return '';

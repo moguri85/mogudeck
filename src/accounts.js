@@ -49,9 +49,15 @@ CREATE TABLE IF NOT EXISTS account_decks (
 
 addColumn('accounts', 'nick', 'TEXT');
 addColumn('accounts', 'notes', 'TEXT');
+addColumn('accounts', 'email_verified', 'INTEGER DEFAULT 0');
+// Entrar sin contraseña: enlace + código de un solo uso por email. El enlace solo vale en el mismo navegador que lo pidió
+// (cookie con un número aleatorio); en otro dispositivo se escribe el código. purpose: login | signup | staff
+db.exec(`CREATE TABLE IF NOT EXISTS login_links (id INTEGER PRIMARY KEY, email TEXT NOT NULL, account_id INTEGER, purpose TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE, code_hash TEXT, nonce_hash TEXT, data TEXT, tries INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL, used_at INTEGER, ip TEXT, created_at INTEGER NOT NULL)`);
 
 const COOKIE = 'mt_player';
-const DAYS = 90;
+const DAYS = 365; // la sesión dura un año y se alarga sola mientras se use
 const sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 const keyOf = acc => 'a:' + acc.id;
 // Ficha de la cuenta (su propia clave o la ficha a la que está vinculada)
@@ -132,13 +138,117 @@ function logout(req, res) {
 
 const get = id => db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) || null;
 
+// ---------- Entrar con enlace o código por email ----------
+const NONCE = 'mt_login';
+const LINK_MIN = 20;
+const nonceCookie = (v, maxAge) => `${NONCE}=${v}; Path=${config.basePath || '/'}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${config.cookieSecure ? '; Secure' : ''}`;
+const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const byEmail = email => db.prepare('SELECT * FROM accounts WHERE email = ?').get(cleanEmail(email)) || null;
+function newLink(req, res, { email, accountId = null, purpose, data = null }) {
+  if (tooMany(req.ip, 8)) throw new AccountError('Demasiados intentos. Prueba en 15 minutos.');
+  fail(req.ip);
+  const recent = db.prepare("SELECT COUNT(*) n, MAX(CASE WHEN used_at IS NULL THEN created_at END) last FROM login_links WHERE email = ? AND created_at > ? AND purpose <> 'staff'").get(email, Date.now() - 15 * 60e3);
+  if (recent.n >= 4) throw new AccountError('Ya te hemos mandado varios correos. Mira en tu bandeja (y en spam) o prueba en 15 minutos.');
+  if (recent.last && Date.now() - recent.last < 45e3) throw new AccountError('Te acabamos de mandar uno: espera un momento antes de pedir otro.');
+  const token = crypto.randomBytes(24).toString('base64url'), code = String(crypto.randomInt(0, 1e6)).padStart(6, '0'), nonce = crypto.randomBytes(18).toString('hex');
+  db.prepare('INSERT INTO login_links (email, account_id, purpose, token_hash, code_hash, nonce_hash, data, expires_at, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(email, accountId, purpose, sha(token), sha(code), sha(nonce), data ? JSON.stringify(data) : null, Date.now() + LINK_MIN * 60e3, req.ip || null, Date.now());
+  db.prepare('DELETE FROM login_links WHERE expires_at < ?').run(Date.now() - 7 * 864e5);
+  res.append('Set-Cookie', nonceCookie(nonce, LINK_MIN * 60));
+  return { token, code, minutes: LINK_MIN };
+}
+// Pedir entrar: si no hay cuenta con ese email devuelve { acc: null } (la página ofrece crearla)
+function requestLogin(req, res, email, next) {
+  email = cleanEmail(email);
+  if (!validEmail(email)) throw new AccountError('Escribe un email válido.');
+  const acc = byEmail(email);
+  if (!acc) return { acc: null, email };
+  return { acc, email, ...newLink(req, res, { email, accountId: acc.id, purpose: 'login', data: { next } }) };
+}
+// Crear cuenta: se comprueba todo y la cuenta se crea al confirmar el email. Si ya existe, se manda un enlace para entrar
+function requestSignup(req, res, { name, nick, email, melee, next }) {
+  email = cleanEmail(email); name = cleanName(name); nick = cleanNick(nick);
+  if (!validEmail(email)) throw new AccountError('Escribe un email válido.');
+  if (name.length < 2) throw new AccountError('Escribe tu nombre (el que usas en la tienda o en Melee).');
+  if (!nick) throw new AccountError('Elige un nick.');
+  const acc = byEmail(email);
+  if (acc) return { acc, existing: true, email, ...newLink(req, res, { email, accountId: acc.id, purpose: 'login', data: { next } }) };
+  checkNick(nick);
+  return { acc: null, email, name, ...newLink(req, res, { email, purpose: 'signup', data: { name, nick, melee: String(melee || '').trim().slice(0, 60), next } }) };
+}
+// Enlace que da el staff (para quien no puede abrir el correo en el mismo sitio): sin cookie, 48 h
+function staffLink(accountId) {
+  const acc = get(accountId); if (!acc) throw new AccountError('Cuenta no encontrada.');
+  const token = crypto.randomBytes(24).toString('base64url');
+  db.prepare('INSERT INTO login_links (email, account_id, purpose, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(acc.email, acc.id, 'staff', sha(token), Date.now() + 48 * 3600e3, Date.now());
+  return `/entrar/enlace/${token}`;
+}
+class OtherDevice extends AccountError {}
+function finish(req, res, row) {
+  db.prepare('UPDATE login_links SET used_at = ? WHERE id = ?').run(Date.now(), row.id);
+  // Los demás enlaces pendientes de ese email dejan de valer
+  db.prepare('UPDATE login_links SET used_at = ? WHERE email = ? AND used_at IS NULL').run(Date.now(), row.email);
+  res.append('Set-Cookie', nonceCookie('', 0));
+  const data = row.data ? JSON.parse(row.data) : {};
+  let acc = row.account_id ? get(row.account_id) : byEmail(row.email);
+  let created = false;
+  if (!acc) {
+    if (row.purpose !== 'signup') throw new AccountError('Esa cuenta ya no existe.');
+    let nick = data.nick || null;
+    try { nick = checkNick(nick); } catch (e) { nick = null; } // si alguien lo cogió entretanto, sin nick
+    const id = db.prepare('INSERT INTO accounts (email, name, nick, pass_hash, email_verified) VALUES (?, ?, ?, ?, 1)')
+      .run(row.email, data.name || row.email.split('@')[0], nick, bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 8)).lastInsertRowid;
+    acc = get(id); created = true;
+    if (data.melee) db.prepare("UPDATE accounts SET notes = ? WHERE id = ?").run(`Dice que en Melee es: ${data.melee}`, id);
+  } else db.prepare('UPDATE accounts SET email_verified = 1 WHERE id = ?').run(acc.id);
+  startSession(res, acc);
+  return { acc, created, next: data.next, melee: data.melee };
+}
+// Abrir el enlace del correo. Solo entra si es el mismo navegador que lo pidió (o si es un enlace del staff)
+function useLink(req, res, token) {
+  const row = db.prepare('SELECT * FROM login_links WHERE token_hash = ?').get(sha(token));
+  if (!row || row.used_at) throw new AccountError('Este enlace ya se ha usado o no es válido. Pide otro.');
+  if (row.expires_at < Date.now()) throw new AccountError('Este enlace ha caducado. Pide otro.');
+  if (row.purpose !== 'staff') {
+    const n = cookies(req)[NONCE];
+    if (!n || sha(n) !== row.nonce_hash) throw new OtherDevice('Este enlace se pidió desde otro navegador o dispositivo.');
+  }
+  return finish(req, res, row);
+}
+const pendingStaffLink = token => { const row = db.prepare('SELECT * FROM login_links WHERE token_hash = ?').get(sha(token)); return row && row.purpose === 'staff' && !row.used_at && row.expires_at > Date.now() ? row : null; };
+// Escribir el código en el navegador que lo pidió
+function useCode(req, res, code) {
+  const n = cookies(req)[NONCE];
+  if (!n) throw new AccountError('No encontramos tu petición en este navegador. Vuelve a pedir el correo desde aquí.');
+  const row = db.prepare('SELECT * FROM login_links WHERE nonce_hash = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1').get(sha(n));
+  if (!row || row.expires_at < Date.now()) throw new AccountError('El código ha caducado. Pide otro correo.');
+  if (row.tries >= 5) throw new AccountError('Demasiados intentos con este código. Pide otro correo.');
+  const c = String(code || '').replace(/\D/g, '');
+  const ok = c.length === 6 && crypto.timingSafeEqual(Buffer.from(sha(c)), Buffer.from(row.code_hash));
+  if (!ok) { db.prepare('UPDATE login_links SET tries = tries + 1 WHERE id = ?').run(row.id); throw new AccountError(`Código incorrecto. Te quedan ${4 - row.tries} intentos.`); }
+  return finish(req, res, row);
+}
+// Para la página «mira tu correo»: a qué email se mandó (de esta petición)
+function pendingFor(req) {
+  const n = cookies(req)[NONCE]; if (!n) return null;
+  return db.prepare('SELECT email, purpose, expires_at FROM login_links WHERE nonce_hash = ? AND used_at IS NULL AND expires_at > ? ORDER BY id DESC LIMIT 1').get(sha(n), Date.now()) || null;
+}
+
 // Carga req.account si hay sesión de jugador
 function middleware(req, res, next) {
   req.account = null;
   const t = cookies(req)[COOKIE];
   if (t) {
     const row = db.prepare('SELECT a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ? AND s.expires_at > ?').get(sha(t), Date.now());
-    if (row) { req.account = row; req.account.key = keyOf(row); req.account.person = personKey(row); }
+    if (row) {
+      req.account = row; req.account.key = keyOf(row); req.account.person = personKey(row);
+      // Si se usa, la sesión se alarga (como mucho una vez al día)
+      const s = db.prepare('SELECT expires_at FROM account_sessions WHERE token = ?').get(sha(t));
+      if (s && s.expires_at - Date.now() < (DAYS - 1) * 864e5) {
+        db.prepare('UPDATE account_sessions SET expires_at = ? WHERE token = ?').run(Date.now() + DAYS * 864e5, sha(t));
+        res.append('Set-Cookie', cookieStr(t, DAYS * 86400));
+      }
+    }
   }
   res.locals.account = req.account;
   next();
@@ -296,7 +406,7 @@ function saveDeck(accId, { id, name, commander, list: text, value_cents, bracket
 const deleteDeck = (accId, id) => db.prepare('DELETE FROM account_decks WHERE account_id = ? AND id = ?').run(accId, id);
 
 module.exports = {
-  AccountError, register, login, logout, middleware, get, keyOf, personKey, linked, changePassword, rename, update, setPassword, sessions, closeSessions, allClaims, shown, cleanNick,
+  AccountError, OtherDevice, requestLogin, requestSignup, staffLink, useLink, useCode, pendingFor, pendingStaffLink, byEmail, register, login, logout, middleware, get, keyOf, personKey, linked, changePassword, rename, update, setPassword, sessions, closeSessions, allClaims, shown, cleanNick,
   resetLink, forgot, byResetToken, useReset, ownerOf, claims, requestClaim, cancelClaim, pendingClaims, pendingCount, approveClaim, rejectClaim,
   unlinkAccount, list, remove, decks, deck, saveDeck, deleteDeck,
 };
