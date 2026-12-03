@@ -8,20 +8,31 @@ const env = (k, d = '') => (process.env[k] !== undefined && process.env[k] !== '
 const cfg = () => ({ host: env('IMAP_HOST', config.smtp.host), port: Number(env('IMAP_PORT', 993)), user: env('IMAP_USER', config.smtp.user), pass: env('IMAP_PASS', config.smtp.pass) });
 const enabled = () => { const c = cfg(); return !!(c.host && c.user && c.pass); };
 
-async function withBox(fn, { write = false } = {}) {
+// Carpetas: 'inbox' (entrada) o 'sent' (enviados, la que el servidor marca como \\Sent)
+async function folderPath(client, folder) {
+  if (folder !== 'sent') return 'INBOX';
+  const boxes = await client.list();
+  const b = boxes.find(x => x.specialUse === '\\Sent') || boxes.find(x => /^(INBOX\.)?(Sent|Enviados)( Items| Messages)?$/i.test(x.path));
+  if (b) return b.path;
+  const sep = (boxes.find(x => x.path === 'INBOX') || {}).delimiter || '.';
+  const path = `INBOX${sep}Sent`;
+  try { await client.mailboxCreate(path); } catch (e) { /* ya existe */ }
+  return path;
+}
+async function withBox(fn, { write = false, folder = 'inbox' } = {}) {
   const { ImapFlow } = require('imapflow');
   const c = cfg();
   const client = new ImapFlow({ host: c.host, port: c.port, secure: c.port === 993, auth: { user: c.user, pass: c.pass }, logger: false, socketTimeout: 30000 });
   await client.connect();
   try {
-    const lock = await client.getMailboxLock('INBOX', { readOnly: !write });
+    const lock = await client.getMailboxLock(await folderPath(client, folder), { readOnly: !write });
     try { return await fn(client); } finally { lock.release(); }
   } finally { try { await client.logout(); } catch (e) { /* ya cerrada */ } }
 }
 const addr = a => (a && a.length ? a.map(x => (x.name ? `${x.name} <${x.address}>` : x.address)).join(', ') : '');
 
 // Últimos mensajes (los más nuevos primero). page empieza en 1
-async function list(page = 1, per = 30) {
+async function list(page = 1, per = 30, folder = 'inbox') {
   return withBox(async client => {
     const total = client.mailbox.exists || 0;
     if (!total) return { total: 0, items: [] };
@@ -30,34 +41,45 @@ async function list(page = 1, per = 30) {
     const items = [];
     for await (const m of client.fetch(`${lo}:${hi}`, { uid: true, envelope: true, flags: true, size: true, bodyStructure: true })) {
       const att = JSON.stringify(m.bodyStructure || {}).includes('"disposition":"attachment"');
-      items.push({ uid: m.uid, from: addr(m.envelope.from), fromName: (m.envelope.from && m.envelope.from[0] && (m.envelope.from[0].name || m.envelope.from[0].address)) || '', subject: m.envelope.subject || '(sin asunto)',
+      items.push({ uid: m.uid, to: addr(m.envelope.to), answered: m.flags && m.flags.has('\\Answered'), from: addr(m.envelope.from), fromName: (m.envelope.from && m.envelope.from[0] && (m.envelope.from[0].name || m.envelope.from[0].address)) || '', subject: m.envelope.subject || '(sin asunto)',
         date: m.envelope.date ? new Date(m.envelope.date).getTime() : 0, seen: m.flags && m.flags.has('\\Seen'), size: m.size || 0, att });
     }
     return { total, items: items.sort((a, b) => b.uid - a.uid) };
-  });
+  }, { folder });
 }
 // Un mensaje entero (y lo marca como leído)
-async function get(uid) {
+async function get(uid, folder = 'inbox') {
   const { simpleParser } = require('mailparser');
   return withBox(async client => {
     const m = await client.fetchOne(String(uid), { source: true, flags: true }, { uid: true });
     if (!m) return null;
-    try { await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }); } catch (e) { /* solo lectura */ }
+    if (folder === 'inbox') try { await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }); } catch (e) { /* solo lectura */ }
     const p = await simpleParser(m.source);
     unreadCache.at = 0; // que el contador se vuelva a mirar
-    return { uid, from: p.from ? p.from.text : '', to: p.to ? p.to.text : '', cc: p.cc ? p.cc.text : '', replyTo: p.replyTo ? p.replyTo.text : '', subject: p.subject || '(sin asunto)',
+    const list = a => (a ? [].concat(a).flatMap(x => x.value || []).map(v => v.address).filter(Boolean) : []);
+    return { uid, folder, messageId: p.messageId || null, references: [].concat(p.references || []), answered: m.flags && m.flags.has('\\Answered'),
+      fromAddr: list(p.from)[0] || '', replyToAddr: list(p.replyTo)[0] || '', toAddrs: list(p.to), ccAddrs: list(p.cc),
+      from: p.from ? p.from.text : '', to: p.to ? p.to.text : '', cc: p.cc ? p.cc.text : '', replyTo: p.replyTo ? p.replyTo.text : '', subject: p.subject || '(sin asunto)',
       date: p.date ? p.date.getTime() : 0, html: p.html || null, text: p.text || '',
       attachments: (p.attachments || []).map((a, i) => ({ i, name: a.filename || `adjunto-${i + 1}`, type: a.contentType, size: a.size, content: a.content })) };
+  }, { write: true, folder });
+}
+// Tras contestar: guarda la respuesta en Enviados y marca el original como contestado
+async function afterReply(raw, uid) {
+  return withBox(async client => {
+    const sent = await folderPath(client, 'sent');
+    try { await client.append(sent, raw, ['\\Seen']); } catch (e) { log('warn', `No se pudo guardar en Enviados: ${e.message}`); }
+    if (uid) try { await client.messageFlagsAdd(String(uid), ['\\Answered'], { uid: true }); } catch (e) { /* da igual */ }
   }, { write: true });
 }
-async function remove(uid) {
+async function remove(uid, folder = 'inbox') {
   return withBox(async client => {
     // A la papelera si existe; si no, se borra
     const boxes = await client.list();
     const trash = boxes.find(b => b.specialUse === '\\Trash') || boxes.find(b => /^(INBOX\.)?Trash$/i.test(b.path));
     if (trash) await client.messageMove(String(uid), trash.path, { uid: true }); else await client.messageDelete(String(uid), { uid: true });
     unreadCache.at = 0;
-  }, { write: true });
+  }, { write: true, folder });
 }
 // Sin leer (para el contador del menú): se mira como mucho cada 5 minutos, por detrás
 const unreadCache = { n: 0, at: 0, busy: false };
@@ -70,4 +92,4 @@ function unread() {
   }
   return unreadCache.n;
 }
-module.exports = { enabled, list, get, remove, unread, cfg };
+module.exports = { enabled, list, get, remove, unread, cfg, afterReply };

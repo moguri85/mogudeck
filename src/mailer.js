@@ -23,4 +23,21 @@ async function send(m) {
     return r;
   } catch (e) { log('warn', `No se pudo enviar el correo a ${m.to}: ${e.message}`); tx = null; throw e; }
 }
-module.exports = { enabled, send };
+// Enviar un correo «de verdad» (respuestas desde el admin): devuelve también el mensaje entero, para guardarlo en Enviados.
+// m: { to, cc, subject, html, text, inReplyTo, references, attachments: [{ filename, content, contentType }] }
+async function sendFull(m) {
+  if (!enabled()) throw new Error('El correo no está configurado');
+  const MailComposer = require('nodemailer/lib/mail-composer');
+  const from = config.smtp.from || config.smtp.user;
+  const mail = new MailComposer({ from, to: m.to, cc: m.cc || undefined, subject: m.subject, html: m.html, text: m.text,
+    inReplyTo: m.inReplyTo || undefined, references: m.references || undefined, attachments: m.attachments || [] }).compile();
+  mail.keepBcc = false;
+  const raw = await mail.build();
+  const env = mail.getEnvelope();
+  try {
+    await transport().sendMail({ envelope: env, raw });
+    log('info', `Correo enviado a ${[].concat(m.to, m.cc || []).join(', ')}: ${m.subject}`);
+    return { raw, messageId: mail.messageId() };
+  } catch (e) { log('warn', `No se pudo enviar el correo a ${m.to}: ${e.message}`); tx = null; throw e; }
+}
+module.exports = { enabled, send, sendFull };
