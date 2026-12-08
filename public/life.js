@@ -500,7 +500,7 @@
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : waiting() && mine() ? '<small class="lf-tip">Empieza los turnos para apuntar</small>' : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
             ${cmdGrid(p, rotd)}<button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
-        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
+        ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}<button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
