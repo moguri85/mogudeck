@@ -453,9 +453,8 @@
   function cpPos() {
     const n = st.players.length, topN = topNOf(n), rows = topN ? [topN, n - topN] : [n];
     const bounds = r => Array.from({ length: r - 1 }, (_, i) => (i + 1) / r);
-    const near = xs => xs.sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))[0];
-    let pos = null;
-    if (rows.length === 2) { const common = bounds(rows[0]).filter(x => bounds(rows[1]).some(y => Math.abs(x - y) < 1e-6)); if (common.length) pos = { x: near(common), y: 0.5 }; }
+    // Con dos filas (3 o más jugadores, los de enfrente girados), siempre en el centro de la mesa
+    let pos = rows.length === 2 ? { x: 0.5, y: 0.5 } : null;
     if (!pos) {
       let best = null;
       rows.forEach((r, ri) => { for (const x of bounds(r)) { const d = Math.abs(x - 0.5); if (!best || d < best.d) best = { d, x, y: rows.length === 1 ? 0.5 : ri === 0 ? 0.25 : 0.75 }; } });
@@ -538,7 +537,7 @@
     return `<div class="lf-sheet lf-qc ${qcmd.rot ? 'rot' : ''}" role="dialog" aria-label="Daño de comandante a ${esc(p.name)}"><div class="lf-sh-in">
       <h2>Daño de comandante a ${esc(TWO() ? `la pareja ${teamLabel(p)}` : p.name)}</h2>
       <p class="small">Toca a quien te hace el daño para sumar 1 (también resta vida). ${lim} de un mismo comandante elimina${TWO() ? ' a la pareja' : ''}.</p>
-      <div class="lf-qg">${rowsFor(qcmd.rot).map(r => `<div class="lf-qr">${r.map(tile).join('')}</div>`).join('')}</div>
+      <div class="lf-qg">${rowsFor(qcmd.rot).map(r => `<div class="lf-qrow">${r.map(tile).join('')}</div>`).join('')}</div>
       <div class="lf-qfoot"><button class="link" data-sheet="${p.id}">Veneno y más contadores</button><button class="jbtn big" data-close-q>Hecho</button></div></div></div>`;
   }
   function sheetView() {
