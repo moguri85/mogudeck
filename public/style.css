@@ -2437,3 +2437,24 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .xtoast button { background: #f47700; color: #111; border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
 .flash .undoform { margin-left: 10px; } .ptabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; } .ptabs a { padding: 6px 12px; border-radius: 999px; background: #f2f2f2; text-decoration: none; color: inherit; }
 .ptabs a.on { background: #f47700; color: #111; font-weight: 700; } .ptbl tr.dim td { opacity: .55; }
+
+/* Daño de comandante de un vistazo (casillas como la mesa) y pantalla rápida para apuntarlo */
+.lf-life { gap: clamp(6px, 3%, 18px); }
+.lf-cg { position: relative; z-index: 3; flex: none; display: inline-flex; flex-direction: column; gap: 3px; padding: 4px; border: 0; border-radius: 10px; background: rgba(255,255,255,.55); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lf-p.art .lf-cg, .lf-p.c1 .lf-cg, .lf-p.c2 .lf-cg, .lf-p.c4 .lf-cg, .lf-p.c5 .lf-cg { background: rgba(0,0,0,.35); }
+.lf-cgr { display: flex; gap: 3px; justify-content: center; }
+.lf-cg span span, .lf-cgr > span { min-width: 26px; height: 24px; padding: 0 4px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font: 700 13px var(--font); font-variant-numeric: tabular-nums; background: var(--k, #888); color: #fff; }
+.lf-cgr > span.zero { opacity: .75; } .lf-cgr > span.near { box-shadow: 0 0 0 2px #ffcc00; } .lf-cgr > span.lethal { background: #c0392b; box-shadow: 0 0 0 2px #fff; }
+.lf-cgr > span.me, .lf-cgr > span.mate { background: rgba(0,0,0,.18); color: inherit; font-weight: 600; font-size: 11px; }
+.k0 { --k: #f47700; } .k1 { --k: #7b5ea7; } .k2 { --k: #1e9e8f; } .k3 { --k: #c99a12; } .k4 { --k: #d64550; } .k5 { --k: #2a7de1; }
+.lf-qc.rot { align-items: flex-start; } .lf-qc.rot .lf-sh-in { transform: rotate(180deg); border-radius: 0 0 20px 20px; }
+.lf-qg { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; } .lf-qr { display: flex; gap: 8px; }
+.lf-qt { flex: 1; min-width: 0; border-radius: 14px; padding: 8px; background: var(--k, #eee); color: #fff; display: flex; flex-direction: column; gap: 6px; }
+.lf-qt.self { background: #f1f1f1; color: #888; align-items: center; justify-content: center; min-height: 96px; } .lf-qt.self small { font-size: 12px; }
+.lf-qn { font: 700 14px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.lf-qs { display: grid; grid-template-columns: 1fr 44px; gap: 6px; } .lf-qs > small { grid-column: 1 / -1; font-size: 11px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-qadd { min-height: 64px; border: 0; border-radius: 12px; background: rgba(255,255,255,.9); color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.lf-qadd b { font: 800 30px/1 var(--font); font-variant-numeric: tabular-nums; } .lf-qadd small { font-size: 11px; color: #666; }
+.lf-qsub { border: 0; border-radius: 12px; background: rgba(0,0,0,.25); color: #fff; font: 700 24px var(--font); cursor: pointer; }
+.lf-qs.near .lf-qadd { box-shadow: inset 0 0 0 3px #ffcc00; } .lf-qs.lethal .lf-qadd { background: #c0392b; color: #fff; } .lf-qs.lethal .lf-qadd small { color: #fff; }
+.lf-qfoot { display: flex; flex-direction: column; align-items: center; gap: 4px; } .lf-qfoot .link { background: none; border: 0; text-decoration: underline; min-height: 40px; color: #555; font: inherit; cursor: pointer; }

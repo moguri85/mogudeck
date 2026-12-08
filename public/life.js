@@ -15,7 +15,7 @@
   let turnPref = store.get('mt_life_turn') !== '0'; // apaisado aunque el móvil esté en vertical
   const dismissed = new Set();
   const bubbles = {};
-  let menu = false, sheet = null, artSheet = null, hist = null;
+  let menu = false, sheet = null, artSheet = null, hist = null, qcmd = null, tableRows = [];
   let arts = {}; // pid → { name, def, all? }
   let arrange = false, pick = null, turnSheet = false, skew = 0, installEv = null;
   let tip10 = store.get('mt_life_tip5') !== '1';
@@ -499,11 +499,47 @@
         : st.sudden ? `<div class="lf-sudden"><span>¿Quién le hace daño?</span><div>${others.filter(o => !o.out).map(o => `<button data-kill="${p.id}" data-by="${o.id}" data-how="dano">${esc(o.name)}</button>`).join('')}</div></div>`
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
             <b aria-live="polite">${p.life}</b>${bub ? `<em class="${bub.v > 0 ? 'up' : 'down'}">${bub.v > 0 ? '+' : ''}${bub.v}</em>` : waiting() && mine() ? '<small class="lf-tip">Empieza los turnos para apuntar</small>' : tip10 && mine() && !myTurn ? '<small class="lf-tip">Mantén pulsado: ±5</small>' : ''}
-            <button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
+            ${cmdGrid(p, rotd)}<button class="lz plus" data-z="${p.id}" data-d="1" aria-label="Sumar una vida a ${esc(p.name)}"><span>+</span></button></div>`}
         ${st.sudden && !p.out ? `<footer>${pass}</footer>` : `<footer>${pass}${BETA && mine() && !p.out && !st.done && !arrange && !st.turn ? `<button data-mull="${p.id}" title="Toca por cada mulligan">Mulligan${(p.x || {}).mull ? ` <i>${p.x.mull}</i>` : ''}</button>` : ''}<button data-sheet="${p.id}">Cmdte${cmdMax ? ` <i>${cmdMax}</i>` : ''}</button><button data-sheet="${p.id}">Veneno${p.poison ? ` <i>${p.poison}</i>` : ''}</button>
           ${own ? `<button data-art="${p.id}">Fondo</button>` : ''}
           ${!p.out && !isDead && mine() ? `<button data-kill-open="${p.id}" class="ghost">Eliminar</button>` : ''}</footer>`}
       </div></section>`;
+  }
+  // Daño de comandante de un vistazo: una casilla por jugador, colocadas como en la mesa («yo» en mi sitio).
+  // Al tocarla se abre una pantalla sencilla para apuntar quién te hace el daño
+  // Las casillas van como está la mesa vista desde arriba; en un panel girado (o su pantalla) se dan la vuelta para que,
+  // leyéndolas del revés, cada uno vea a los demás donde están sentados
+  const rowsFor = r => (r ? tableRows.slice().reverse().map(x => x.slice().reverse()) : tableRows);
+  const cmdOf = (p, o) => Math.max(p.cmd[o.id] || 0, p.cmd[`${o.id}b`] || 0);
+  function cmdGrid(p, rotd) {
+    if (st.players.length < 2 || arrange) return '';
+    const lim = LIM().cmd;
+    const cell = o => {
+      const idx = st.players.indexOf(o);
+      if (o.id === p.id) return `<span class="me">yo</span>`;
+      if (sameTeam(o, p)) return `<span class="mate" title="Tu pareja">♥</span>`;
+      const v = cmdOf(p, o);
+      return `<span class="k${idx} ${v >= lim ? 'lethal' : v >= lim - 5 ? 'near' : ''} ${v ? '' : 'zero'}" title="De ${esc(o.name)}">${v}</span>`;
+    };
+    return `<button class="lf-cg" data-qcmd="${p.id}" data-qrot="${rotd ? 1 : 0}" aria-label="Daño de comandante que recibe ${esc(p.name)}">${rowsFor(rotd).map(r => `<span class="lf-cgr">${r.map(cell).join('')}</span>`).join('')}</button>`;
+  }
+  function qcmdView() {
+    const p = st.players.find(x => x.id === qcmd.pid);
+    if (!p) return '';
+    const lim = LIM().cmd;
+    const slot = (o, k) => { const key = k ? `${o.id}b` : o.id, v = p.cmd[key] || 0, ex = `data-pid="${p.id}" data-from="${o.id}" data-slot="${k}"`;
+      return `<div class="lf-qs ${v >= lim ? 'lethal' : v >= lim - 5 ? 'near' : ''}">${dualOf(o) ? `<small>${esc(cmdNames(o)[k])}</small>` : ''}<button class="lf-qadd" data-op="cmd" ${ex} data-d="1" aria-label="Sumar 1 de ${esc(o.name)}"><b>${v}</b><small>+1</small></button><button class="lf-qsub" data-op="cmd" ${ex} data-d="-1" aria-label="Quitar 1 de ${esc(o.name)}">−</button></div>`; };
+    const tile = o => {
+      const idx = st.players.indexOf(o);
+      if (o.id === p.id) return `<div class="lf-qt self"><b>${TWO() ? 'Vosotros' : 'Tú'}</b></div>`;
+      if (sameTeam(o, p)) return `<div class="lf-qt self"><b>${esc(o.name)}</b><small>tu pareja</small></div>`;
+      return `<div class="lf-qt k${idx}"><span class="lf-qn">${esc(o.name)}</span>${slot(o, 0)}${dualOf(o) ? slot(o, 1) : ''}</div>`;
+    };
+    return `<div class="lf-sheet lf-qc ${qcmd.rot ? 'rot' : ''}" role="dialog" aria-label="Daño de comandante a ${esc(p.name)}"><div class="lf-sh-in">
+      <h2>Daño de comandante a ${esc(TWO() ? `la pareja ${teamLabel(p)}` : p.name)}</h2>
+      <p class="small">Toca a quien te hace el daño para sumar 1 (también resta vida). ${lim} de un mismo comandante elimina${TWO() ? ' a la pareja' : ''}.</p>
+      <div class="lf-qg">${rowsFor(qcmd.rot).map(r => `<div class="lf-qr">${r.map(tile).join('')}</div>`).join('')}</div>
+      <div class="lf-qfoot"><button class="link" data-sheet="${p.id}">Veneno y más contadores</button><button class="jbtn big" data-close-q>Hecho</button></div></div></div>`;
   }
   function sheetView() {
     const p = st.players.find(x => x.id === sheet);
@@ -1091,7 +1127,7 @@
       <button class="jbtn big" data-close-summary>Cerrar</button></div></div>`;
   }
   // Tocar fuera de una hoja (en el fondo oscuro) la cierra, como su botón de cerrar o cancelar
-  const CLOSERS = '[data-fx-cancel], [data-ask-no], [data-close], [data-close-hist], [data-close-turn], [data-close-summary], [data-close-ex], [data-close-dice], [data-close-art], [data-close-end], [data-close-room], [data-close-league], [data-sv-close]';
+  const CLOSERS = '[data-close-q], [data-fx-cancel], [data-ask-no], [data-close], [data-close-hist], [data-close-turn], [data-close-summary], [data-close-ex], [data-close-dice], [data-close-art], [data-close-end], [data-close-room], [data-close-league], [data-sv-close]';
   // Se mira al soltar el dedo (no con «click»): algunas hojas se repintan cada segundo y el «click» se perdería
   let downBack = false;
   root.addEventListener('pointerdown', e => { downBack = !!(e.target.classList && e.target.classList.contains('lf-sheet')); }, true);
@@ -1139,6 +1175,7 @@
     const topN = topNOf(n);
     const ps = ordered();
     const top = ps.slice(0, topN), bot = ps.slice(topN);
+    tableRows = [top, topN ? bot.slice().reverse() : bot].filter(r => r.length);
     const rotd = (p, def) => (p.id in lay.rot ? lay.rot[p.id] : def);
     const canPlay = mine() && !st.done && !arrange;
     root.innerHTML = `<div class="lf n${n} ${st.sudden ? 'is-sudden' : ''} ${arrange ? 'is-arr' : ''}">
@@ -1155,7 +1192,7 @@
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
       <div class="lf-grid">${centerPass(rotd)}${centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
-      ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
+      ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${qcmd ? qcmdView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
     bind();
     animate();
   }
@@ -1260,7 +1297,9 @@
     on('[data-cmd-sug]', b => { const f = root.querySelector('[data-cmdr]'); f.cmdr.value = b.dataset.cmdSug; cmdMsg = null; f.requestSubmit(); });
     root.querySelectorAll('[data-artq]').forEach(f => { f.onsubmit = e => { e.preventDefault(); const q = f.artq.value.trim(); if (q) searchArt(Number(f.dataset.artq), q); }; });
     on('[data-art-back]', () => { const a = arts[artSheet]; a.q = null; a.all = null; render(); loadArts(artSheet); });
-    on('[data-sheet]', b => { sheet = Number(b.dataset.sheet); render(); });
+    on('[data-sheet]', b => { qcmd = null; sheet = Number(b.dataset.sheet); render(); });
+    on('[data-qcmd]', b => { qcmd = { pid: Number(b.dataset.qcmd), rot: b.dataset.qrot === '1' }; render(); });
+    on('[data-close-q]', () => { qcmd = null; render(); });
     on('[data-close]', () => { sheet = null; render(); });
     on('[data-art]', b => { artSheet = Number(b.dataset.art); render(); loadArts(artSheet); });
     on('[data-close-art]', () => { artSheet = null; cmdMsg = null; render(); });
