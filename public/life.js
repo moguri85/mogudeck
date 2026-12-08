@@ -453,8 +453,8 @@
   function cpPos() {
     const n = st.players.length, topN = topNOf(n), rows = topN ? [topN, n - topN] : [n];
     const bounds = r => Array.from({ length: r - 1 }, (_, i) => (i + 1) / r);
-    // Con dos filas (3 o más jugadores, los de enfrente girados), siempre en el centro de la mesa
-    let pos = rows.length === 2 ? { x: 0.5, y: 0.5 } : null;
+    let pos = null;
+    if (rows.length === 2) { const common = bounds(rows[0]).filter(x => bounds(rows[1]).some(y => Math.abs(x - y) < 1e-6)); if (common.length) pos = { x: common.sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))[0], y: 0.5 }; }
     if (!pos) {
       let best = null;
       rows.forEach((r, ri) => { for (const x of bounds(r)) { const d = Math.abs(x - 0.5); if (!best || d < best.d) best = { d, x, y: rows.length === 1 ? 0.5 : ri === 0 ? 0.25 : 0.75 }; } });
@@ -1177,6 +1177,10 @@
     tableRows = [top, topN ? bot.slice().reverse() : bot].filter(r => r.length);
     const rotd = (p, def) => (p.id in lay.rot ? lay.rot[p.id] : def);
     const canPlay = mine() && !st.done && !arrange;
+    // Si no hay una esquina en el centro de la mesa (3, 5 o 6 jugadores), «Pasar turno», deshacer y rehacer van en una franja
+    // entre las dos filas: así no tapan el nombre ni las vidas de nadie
+    const strip = !!topN && (topN % 2 === 1 || (n - topN) % 2 === 1);
+    const mid = strip ? `${centerUndo()}${centerPass(rotd)}` : '';
     root.innerHTML = `<div class="lf n${n} ${st.sudden ? 'is-sudden' : ''} ${arrange ? 'is-arr' : ''}">
       <div class="lf-bar"><a href="${home}" aria-label="Volver">←</a><span data-egg>${CAS ? (room ? `Sala ${room}` : 'Partida casual') : `Mesa ${pod.table}`}${info.round ? ` · ronda ${info.round}` : ''}${!mine() ? ' · mirando' : ''}</span>
         ${clockTxt() ? `<time class="lf-clock ${clockTxt().over ? 'over' : ''}" data-rc title="Tiempo de ronda">${clockTxt().t}</time>` : ''}
@@ -1190,7 +1194,7 @@
       ${!mine() ? whoView() : ''}
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
-      <div class="lf-grid">${centerPass(rotd)}${centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
+      <div class="lf-grid ${strip ? 'has-mid' : ''}">${strip ? '' : centerPass(rotd) + centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}${mid ? `<div class="lf-mid">${mid}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
       ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${qcmd ? qcmdView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
     bind();
     animate();

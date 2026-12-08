@@ -2458,3 +2458,11 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .lf-qsub { border: 0; border-radius: 12px; background: rgba(0,0,0,.25); color: #fff; font: 700 24px var(--font); cursor: pointer; }
 .lf-qs.near .lf-qadd { box-shadow: inset 0 0 0 3px #ffcc00; } .lf-qs.lethal .lf-qadd { background: #c0392b; color: #fff; } .lf-qs.lethal .lf-qadd small { color: #fff; }
 .lf-qfoot { display: flex; flex-direction: column; align-items: center; gap: 4px; } .lf-qfoot .link { background: none; border: 0; text-decoration: underline; min-height: 40px; color: #555; font: inherit; cursor: pointer; }
+
+/* Franja del centro (3, 5 o 6 jugadores): deshacer · Pasar turno · rehacer, sin tapar los paneles */
+.lf-mid { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 2px 0; }
+.lf-mid .lf-cpass, .lf-mid .lf-cur { position: static; transform: none; box-shadow: none; }
+.lf-mid .lf-cpass { order: 2; width: auto; aspect-ratio: auto; height: 46px; min-width: 190px; border-radius: 99px; border-width: 3px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; }
+.lf-mid .lf-cpass.rot { transform: rotate(180deg); }
+.lf-mid .lf-cpass b { font-size: 17px; } .lf-mid .lf-cpass small { font-size: 12px; }
+.lf-mid .lf-cur { width: 42px; border-width: 3px; font-size: 20px; } .lf-mid .lf-cur.undo { order: 1; } .lf-mid .lf-cur.redo { order: 3; }
