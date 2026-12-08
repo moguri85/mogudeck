@@ -745,7 +745,9 @@
     root.style.setProperty('--vw', (turn ? h : w) + 'px');
     root.style.setProperty('--vh', (turn ? w : h) + 'px');
     root.classList.toggle('turn', turn);
-    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    // Solo con la partida en marcha (pantalla fija). En la de preparar hay que poder bajar: en Android, al hacer scroll
+    // cambia el alto de la pantalla (barras del sistema) y esto la devolvía arriba de golpe
+    if (st && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
   }
   let resT = [];
   function resized() {
