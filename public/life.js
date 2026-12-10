@@ -8,6 +8,9 @@
   // Queda recordado en este aparato: al entrar en el contador normal te lleva al de pruebas (y al revés al desactivarlo)
   const BETA_ON = store.get('mt_life_beta') === '1';
   if (BETA_ON && !window.__LIFE_BETA && /\/vidas$/.test(location.pathname)) { location.replace(location.pathname + '-beta' + location.search + location.hash); return; }
+  // Un solo botón «Vidas» para Magic y Star Wars: si en este aparato lo último fue Star Wars (y no hay partida de Magic a
+  // medias ni sala compartida), se abre directamente el de Star Wars
+  if (window.__LSNAP && window.__LSNAP.casual && store.get('mt_counter_game') === 'swu' && !store.get('mt_life_casual') && !store.get('mt_life_room') && !/[?&]code=/.test(location.search)) { location.replace(location.pathname.replace(/vidas(-beta)?$/, 'swu')); return; }
   const id = S.id;
   let me = null, pod = null, st = null, ver = 0, info = {}, busy = 0, err = '';
   let rot = store.get('mt_life_rot') !== '0';
@@ -309,9 +312,11 @@
     let c = {}; try { c = JSON.parse(store.get('mt_life_casual_cfg') || '{}') || {}; } catch (e) { c = {}; }
     return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa' };
   }
+  // Magic | Star Wars arriba de la pantalla de preparar (se recuerda en este aparato)
+  const gameSwitch = g => `<nav class="lf-game" aria-label="Juego"><a href="vidas" class="${g === 'mtg' ? 'on' : ''}" ${g === 'mtg' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Magic</a><a href="swu" class="${g === 'swu' ? 'on' : ''}" ${g === 'swu' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','swu')}catch(e){}">Star Wars</a></nav>`;
   function setupView() {
     const c = setupCfg();
-    return `<div class="lf-pick lf-setup"><h1 data-egg>Contador de vidas</h1>
+    return `<div class="lf-pick lf-setup">${gameSwitch('mtg')}<h1 data-egg>Contador de vidas</h1>
       <p>Para partidas sueltas: no cuenta para ningún torneo y se guarda solo en este aparato.</p>
       <form data-setup class="${c.cmds.some(x => /\s\+\s/.test(x || '')) ? 'pairs' : ''} ${c.mode === '2hg' ? 'hg' : ''}">
         <fieldset class="lf-seg lf-mode"><legend>Modo</legend><label><input type="radio" name="mode" value="ffa" ${c.mode !== '2hg' ? 'checked' : ''}><b>Normal</b></label><label><input type="radio" name="mode" value="2hg" ${c.mode === '2hg' ? 'checked' : ''}><b>Dos Cabezas</b></label></fieldset>
@@ -326,7 +331,6 @@
         ${room ? `<p class="lf-note">Estás en la sala <b>${esc(room)}</b>: la partida nueva la verán todos los móviles de la sala.</p>` : `<label class="lf-chk"><input type="checkbox" name="share"><span>Compartir con otros móviles (te da un código para que cada uno lleve sus vidas en su móvil)</span></label>`}
         <button class="jbtn big">Empezar partida</button>
       </form>
-      <p class="sw-other"><a href="swu">¿Star Wars: Unlimited? Contador de bases →</a></p>
       ${room ? '' : `<form class="lf-join" data-join><label>¿Te han pasado un código?<span><input name="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button>Unirme</button></span></label></form>`}</div>`;
   }
 

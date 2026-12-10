@@ -5,6 +5,7 @@
   const root = document.getElementById('swu');
   if (!root) return;
   const { esc, store } = window.UI;
+  store.set('mt_counter_game', 'swu'); // al pulsar «Vidas» se abrirá este
   const KEY = 'mt_swu', CFG = 'mt_swu_cfg';
   const ASPECT = { blue: 'Vigilancia', green: 'Mando', red: 'Agresión', yellow: 'Astucia' };
   const TOKENS = { init: 'Iniciativa', blast: 'Disparo', plan: 'Plan' };
@@ -53,7 +54,7 @@
       <div class="sw-bwrap"><input name="b${i}" value="${esc((c.base || [])[i] || '')}" placeholder="Base: escribe su nombre o planeta" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Base del jugador ${i + 1}" aria-autocomplete="list" data-base="${i}"><div class="sw-sug" data-sug="${i}" role="listbox" hidden></div></div>
       <div class="sw-asp" role="radiogroup" aria-label="Aspecto de la base">${Object.entries(ASPECT).map(([k, l]) => `<label class="${k}" title="${l}"><input type="radio" name="a${i}" value="${k}" ${(c.asp[i] || ['blue', 'red', 'green', 'yellow'][i]) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       <label class="sw-hp">PV de la base<select name="h${i}">${[35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map(v => `<option ${(c.hp[i] || 30) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>`;
-    return `<div class="lf-pick lf-setup sw-setup"><h1>Contador de Star Wars: Unlimited</h1>
+    return `<div class="lf-pick lf-setup sw-setup"><nav class="lf-game" aria-label="Juego"><a href="vidas" onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Magic</a><a href="swu" class="on" aria-current="page">Star Wars</a></nav><h1>Contador de Star Wars: Unlimited</h1>
       <p>Daño de cada base, Iniciativa, la Fuerza, acciones épicas y rondas. Se guarda solo en este aparato.</p>
       <form data-setup class="${c.mode === 'ts' ? 'ts' : ''}">
         <fieldset class="lf-seg"><legend>Formato</legend><label><input type="radio" name="mode" value="premier" ${c.mode !== 'ts' ? 'checked' : ''}><b>1 contra 1</b></label><label><input type="radio" name="mode" value="ts" ${c.mode === 'ts' ? 'checked' : ''}><b>Twin Suns</b></label></fieldset>
@@ -63,7 +64,7 @@
         <p class="lf-note sw-tsonly">Twin Suns: dos líderes cada uno. Cada ronda se coge un contador (Iniciativa, Disparo o Plan). Al destruir una base te curas 5 y empieza la última ronda: gana quien acabe con más PV.</p>
         <button class="jbtn big">Empezar</button>
       </form>
-      <p class="sw-other"><a href="vidas">¿Magic? Contador de vidas →</a></p></div>`;
+</div>`;
   }
   function bindSetup() {
     const f = root.querySelector('[data-setup]');
@@ -220,7 +221,7 @@
       ${TS() ? '' : `<button data-round-dn ${st.round > 1 ? '' : 'disabled'}>Ronda anterior</button>`}
       ${!TS() && !st.done ? '<button data-endgame>Terminar esta partida…</button>' : ''}
       <button data-again>Reiniciar (mismos jugadores)</button><button data-newp>Cambiar jugadores</button>
-      ${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<a class="sw-mlink" href="vidas">Contador de Magic</a></div>
+      ${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<a class="sw-mlink" href="vidas" onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Contador de Magic</a></div>
       <button class="jbtn big" data-close-menu>Cerrar</button></div></div>`;
   }
   function render() {
