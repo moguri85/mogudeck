@@ -124,8 +124,11 @@ r.post('/sync', async (req, res) => {
 });
 
 // Correo saliente (SMTP del .env): estado y correo de prueba. La contraseña nunca se muestra
-r.get('/correo', auth.requireAdmin, (req, res) => {
-  const M = require('../mailer'), c = config.smtp;
+r.get('/correo', auth.requireAdmin, async (req, res) => {
+  const M = require('../mailer'), c = config.smtp, IB = require('../inbox');
+  // Resumen de los informes DMARC (no se queda esperando más de 8 s; si tarda, sale en la siguiente visita)
+  let dm = null, dmErr = null;
+  if (IB.enabled()) dm = await Promise.race([IB.dmarcSummary().catch(e => { dmErr = e.message; return null; }), new Promise(r => setTimeout(() => r('lento'), 8000))]);
   send(res, adminPage(req, 'Conexiones', html`${require('../views/html').connTabs('correo')}
     <section class="panel"><h2>Correo saliente</h2>
       ${M.enabled() ? html`<p>Configurado: sale desde <b>${c.from || c.user}</b> por <b>${c.host}</b>:${c.port}.</p>
@@ -133,7 +136,16 @@ r.get('/correo', auth.requireAdmin, (req, res) => {
         <p><a class="btn small ghost" href="/admin/bandeja">Ver el correo recibido</a></p>
         <form method="post" action="/admin/correo/prueba" class="addone"><input type="email" name="to" required placeholder="Manda un correo de prueba a…" value="${req.user && req.user.email ? req.user.email : ''}"><button class="btn">Enviar prueba</button></form>`
       : html`<p>Sin configurar. Pon en el <code>.env</code> del servidor <code>SMTP_HOST</code>, <code>SMTP_PORT</code> (465), <code>SMTP_USER</code>, <code>SMTP_PASS</code> y <code>MAIL_FROM</code>, y reinicia. Mientras tanto, los jugadores que olviden la contraseña la piden en la tienda (enlace desde Cuentas web).</p>`}
-    </section>`));
+    </section>
+    ${IB.enabled() ? html`<section class="panel"><h2>¿Llegan bien nuestros correos?</h2>
+      <p class="small muted">Google, Outlook y otros mandan cada día un informe (DMARC) de los correos que reciben «de mogudeck.es» y de si pasan las comprobaciones. Esos informes ya no salen en la bandeja: se apartan a la carpeta DMARC del buzón y aquí se resumen.</p>
+      ${dm === 'lento' ? html`<p class="muted">Leyendo los informes… recarga en un momento.</p>` : dmErr ? html`<p class="warn">No se han podido leer los informes: ${dmErr}</p>`
+      : !dm || !dm.reports ? html`<p class="muted">Aún no ha llegado ningún informe en los últimos ${dm ? dm.days : 14} días.</p>`
+      : html`<p>${dm.fails.length ? html`<span class="warn">⚠ Hay correos que no han pasado las comprobaciones.</span>` : html`<span class="ok">✓ Todo correcto:</span>`} ${dm.reports} informes de los últimos ${dm.days} días.</p>
+        <div class="tablewrap"><table class="tbl"><thead><tr><th>Quién informa</th><th>Correos</th><th>Correctos</th><th>Suspensos</th></tr></thead><tbody>
+        ${dm.orgs.map(o => html`<tr><td>${o.org}</td><td>${o.mails}</td><td class="ok">${o.ok}</td><td class="${o.bad ? 'warn' : ''}">${o.bad}</td></tr>`)}</tbody></table></div>
+        ${dm.fails.length ? html`<p class="small">Suspensos desde: ${dm.fails.map(f => `${f.ip} (${f.org}, ${f.n})`).join(' · ')}. Si no son servidores vuestros, alguien está intentando mandar correos haciéndose pasar por vosotros (los servidores los rechazan o los mandan a spam).</p>` : ''}`}
+    </section>` : ''}`));
 });
 r.post('/correo/prueba', auth.requireAdmin, async (req, res) => {
   try {

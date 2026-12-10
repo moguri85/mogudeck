@@ -1,6 +1,6 @@
 'use strict';
 // Bases de Star Wars: Unlimited (nombre, planeta, PV, aspecto y si tienen acción épica). Van incluidas en la web
-// (src/data/swu-bases.json, datos de swu-db.com) y, si la API pública de swu-db.com responde, se actualizan una vez al
+// (src/swubases.json, datos de swu-db.com) y, si la API pública de swu-db.com responde, se actualizan una vez al
 // día (y así llegan también las bases nuevas y la ilustración de cada una).
 const { setting, setSetting, log } = require('./db');
 
@@ -21,8 +21,17 @@ function shape(c) {
     hp: Number.isFinite(hp) && hp > 0 ? hp : 30, asp: ASP[aspects.find(a => ASP[a])] || null, art: pick(c, 'FrontArt', 'Image') || null,
     epic: /epic action/i.test(text), text: text.slice(0, 300) };
 }
-const BUNDLED = (() => { try { return require('./data/swu-bases.json').bases || []; } catch (e) { return []; } })();
+const BUNDLED = (() => { try { return require('./swubases.json').bases || []; } catch (e) { return []; } })();
 let mem = null, busy = null;
+// Junta lo descargado con lo incluido: las incluidas aportan la ilustración recortada y el nombre de la colección
+const bkey = b => `${b.name}|${b.sub || ''}`.toLowerCase();
+const INC = new Map(BUNDLED.map(b => [bkey(b), b]));
+function withBundled(list) {
+  const out = new Map();
+  for (const b of list) { const i = INC.get(bkey(b)); out.set(bkey(b), i ? { ...b, img: i.img, setName: i.setName || b.setName } : b); }
+  for (const b of BUNDLED) if (!out.has(bkey(b))) out.set(bkey(b), b);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
 function stored() { try { return JSON.parse(setting('swu_bases') || 'null'); } catch (e) { return null; } }
 async function refresh() {
   const r = await fetch(`${API}/cards/search?q=${encodeURIComponent('type:base')}&format=json`, { headers: UA, signal: AbortSignal.timeout(15000) });
@@ -45,6 +54,6 @@ async function bases() {
     // Por detrás: mientras, se sirven las incluidas (o lo último que se descargó). Si falla, se reintenta en 6 horas
     if (!busy) busy = refresh().catch(e => { log('warn', `Bases de SWU (swu-db.com): ${e.message}`); mem = { at: Date.now() - 18 * 3600e3, list: (mem && mem.list) || BUNDLED }; return null; }).finally(() => { busy = null; });
   }
-  return mem && mem.list && mem.list.length ? mem.list : BUNDLED;
+  return mem && mem.list && mem.list.length ? withBundled(mem.list) : BUNDLED;
 }
 module.exports = { bases, refresh };

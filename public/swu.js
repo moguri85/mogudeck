@@ -16,7 +16,10 @@
   const bLabel = b => `${b.name}${b.sub ? ` (${b.sub})` : ''}`;
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const baseByName = v => { const k = nrm(v); return k ? BASES.find(b => nrm(bLabel(b)) === k) || BASES.find(b => nrm(b.name) === k) || null : null; };
-  fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { BASES = Array.isArray(l) ? l : []; }).catch(() => {});
+  // Lista de bases (se vuelve a pedir al escribir si la primera vez no llegó)
+  let basesAt = 0;
+  const loadBases = () => { if (BASES.length || Date.now() - basesAt < 5000) return; basesAt = Date.now(); fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { if (Array.isArray(l) && l.length) BASES = l; }).catch(() => {}); };
+  loadBases();
   // Sugerencias al escribir: por nombre, planeta, colección o aspecto («rojo», «agresión»)
   const ASPW = { blue: 'azul vigilancia', green: 'verde mando', red: 'rojo agresion', yellow: 'amarillo astucia' };
   // Distancia de edición (para aceptar fallos al escribir: «scariff», «secutiry», «jeda»…)
@@ -111,7 +114,7 @@
         box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}">${b.img || b.art ? `<img src="${esc(b.img ? B + b.img : b.art)}" alt="" loading="lazy">` : ''}<i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${b.hp} PV${b.epic ? ' · acción épica' : ''} · ${esc(b.setName || b.set)}</small></span></button>`).join('');
       };
       const pickB = b => { inp.value = bLabel(b); apply(i, b); box.hidden = true; };
-      inp.oninput = () => { draw(); const b = baseByName(inp.value); if (b) apply(i, b); };
+      inp.oninput = () => { loadBases(); draw(); const b = baseByName(inp.value); if (b) apply(i, b); };
       inp.onfocus = () => { if (inp.value && !baseByName(inp.value)) draw(); };
       // Enter elige la primera sugerencia (o la que ya coincide) y no envía el formulario
       inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = !box.hidden && list.length ? list[0] : baseByName(inp.value); if (b) pickB(b); inp.blur(); } if (e.key === 'Escape') box.hidden = true; };
