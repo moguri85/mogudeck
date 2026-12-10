@@ -77,7 +77,7 @@
       const draw = () => {
         list = suggest(inp.value); const exact = baseByName(inp.value);
         box.hidden = !list.length || (exact && list.length === 1 && list[0] === exact);
-        box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}">${b.img || b.art ? `<img src="${esc(b.art || B + b.img)}" alt="" loading="lazy">` : ''}<i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${b.hp} PV${b.epic ? ' · acción épica' : ''} · ${esc(b.setName || b.set)}</small></span></button>`).join('');
+        box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}">${b.img || b.art ? `<img src="${esc(b.img ? B + b.img : b.art)}" alt="" loading="lazy">` : ''}<i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${b.hp} PV${b.epic ? ' · acción épica' : ''} · ${esc(b.setName || b.set)}</small></span></button>`).join('');
       };
       const pickB = b => { inp.value = bLabel(b); apply(i, b); box.hidden = true; };
       inp.oninput = () => { draw(); const b = baseByName(inp.value); if (b) apply(i, b); };
@@ -96,7 +96,7 @@
       store.set(CFG, JSON.stringify({ mode, n: mode === 'ts' ? n : cfg().n, bo3: !!fd.get('bo3'), names, hp, asp, base }));
       st = { mode, bo3: mode === 'premier' && !!fd.get('bo3'), round: 1, game: 1, score: {}, init: null, tokens: { init: null, blast: null, plan: null }, final: false, done: null, startedAt: Date.now(),
         players: Array.from({ length: n }, (_, i) => ({ id: i + 1, name: names[i] || `Jugador ${i + 1}`, hp: hp[i], asp: asp[i], dmg: 0, force: false, lead: mode === 'ts' ? [false, false] : [false], epic: false, out: false, tok: {},
-          base: bobj[i] ? bobj[i].name : base[i] || null, art: bobj[i] ? bobj[i].art || (bobj[i].img ? B + bobj[i].img : null) : null, baseEpic: bobj[i] ? bobj[i].epic : true })) };
+          base: bobj[i] ? bobj[i].name : base[i] || null, art: bobj[i] ? (bobj[i].img ? B + bobj[i].img : bobj[i].art || null) : null, baseEpic: bobj[i] ? bobj[i].epic : true })) };
       undo = []; save(); askFirst(); render(); keepAwake();
     };
   }
