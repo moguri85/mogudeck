@@ -313,7 +313,7 @@
     return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa' };
   }
   // Magic | Star Wars arriba de la pantalla de preparar (se recuerda en este aparato)
-  const gameSwitch = g => `<nav class="lf-game" aria-label="Juego"><a href="vidas" class="${g === 'mtg' ? 'on' : ''}" ${g === 'mtg' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Magic</a><a href="swu" class="${g === 'swu' ? 'on' : ''}" ${g === 'swu' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','swu')}catch(e){}">Star Wars</a></nav>`;
+  const gameSwitch = g => `<nav class="lf-game" aria-label="Juego"><a href="vidas" class="${g === 'mtg' ? 'on' : ''}" ${g === 'mtg' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Magic</a><a href="swu" class="${g === 'swu' ? 'on' : ''}" ${g === 'swu' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','swu')}catch(e){}">Star Wars: Unlimited</a></nav>`;
   function setupView() {
     const c = setupCfg();
     return `<div class="lf-pick lf-setup">${gameSwitch('mtg')}<h1 data-egg>Contador de vidas</h1>
