@@ -2468,3 +2468,49 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
 .lf-mid .lf-cur { width: 42px; border-width: 3px; font-size: 20px; } .lf-mid .lf-cur.undo { order: 1; } .lf-mid .lf-cur.redo { order: 3; }
 /* Con 5 y 6 jugadores los paneles son estrechos: el aviso «Mantén pulsado: ±5» se montaba con las casillas de comandante */
 .lf.n5 .lf-tip, .lf.n6 .lf-tip { display: none; }
+
+/* ===== Contador más limpio: menú del jugador, teclado, daño y contadores, fichas, opciones en grupos ===== */
+.lf-nmb { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 2px 10px 2px 12px; border: 0; border-radius: 99px; background: rgba(0,0,0,.22); color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.lf-p.art .lf-nmb { background: rgba(0,0,0,.45); }
+.lf-nmb b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-more { font-style: normal; font-weight: 800; opacity: .75; letter-spacing: 1px; }
+.lf-nmb:active { filter: brightness(.85); }
+.lf-in header .lf-tags span.warn { background: #c0392b; }
+/* menú del jugador */
+.lf-pmi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
+.lf-pmi button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 64px; padding: 10px 14px; border: 1px solid #e3e3e3; border-radius: 14px; background: #f7f7f7; color: #111; font: inherit; cursor: pointer; }
+.lf-pmi button b { font: 700 16px var(--font); } .lf-pmi button small { color: #666; font-size: 12px; }
+.lf-pmi button.danger { background: #fff2f1; border-color: #f3c2bd; } .lf-pmi button.danger b { color: #b42318; }
+.lf-pm .lf-sh-in > .jbtn { width: 100%; }
+/* teclado */
+.lf-kpo { display: block; text-align: center; font: 800 44px/1.1 var(--font); font-variant-numeric: tabular-nums; margin: 6px 0 10px; }
+.lf-kpk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 360px; margin: 0 auto; }
+.lf-kpk button { min-height: 52px; border: 0; border-radius: 12px; background: #f1f1f1; color: #111; font: 700 22px var(--font); cursor: pointer; }
+.lf-kpk button:active { background: #e2e2e2; }
+.lf-kpa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 420px; margin: 12px auto 4px; }
+.lf-kpa button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60px; border: 0; border-radius: 12px; background: #f47700; color: #111; font: 800 20px var(--font); cursor: pointer; }
+.lf-kpa button[data-kpop="-"] { background: #c0392b; color: #fff; } .lf-kpa button[data-kpop="="] { background: #111; color: #fff; }
+.lf-kpa button small { font: 600 11px var(--font); opacity: .85; } .lf-kpa button:disabled { opacity: .35; }
+.lf-kpx { display: block; margin: 6px auto 0; background: none; border: 0; text-decoration: underline; color: #555; min-height: 40px; font: inherit; cursor: pointer; }
+@container lfs (max-height: 560px) { .lf-kp .lf-sh-in { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; align-items: start; } .lf-kp h2, .lf-kp .lf-kpx { grid-column: 1 / -1; } .lf-kpo { grid-column: 1; margin: 0; } .lf-kpk { grid-column: 2; grid-row: 2 / span 2; } .lf-kpa { grid-column: 1; margin: 0; } .lf-kpk button { min-height: 42px; } }
+/* daño y contadores */
+.lf-qc h3 { margin: 12px 0 0; font: 700 14px var(--font); } .lf-qc h3 small { font-weight: 500; color: #666; }
+.lf-qx { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+.lf-qt.kx { background: #2b2b2b; } .lf-qt.kx.poi { background: #2f6b3a; } .lf-qt.kx .lf-qn small { font-weight: 500; opacity: .8; }
+.lf-qh { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+.lf-qfoot { flex-direction: row; flex-wrap: wrap; justify-content: center; } .lf-qfoot .jbtn { flex-basis: 100%; }
+/* fichas Monarca / Iniciativa */
+.lf-tok { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; min-width: 30px; padding: 2px 8px; border: 2px solid #000; border-radius: 99px; background: #f2c94c; color: #000; font: 800 15px var(--font); cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.lf-tok.init { background: #9ad0ff; } .lf-tok span { font-size: 12px; } .lf-bar .lf-tok { border-color: #333; }
+.lf-tokg { position: fixed; z-index: 300; transform: translate(-50%, -130%); pointer-events: none; background: #f2c94c; color: #000; border: 2px solid #000; border-radius: 99px; padding: 6px 12px; font: 800 15px var(--font); box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+/* opciones en grupos */
+.lf-menu { flex-direction: column; gap: 10px; }
+.lf-mg h4 { margin: 0 4px 6px; color: #999; font: 700 12px var(--font); }
+.lf-mg > div { display: flex; flex-wrap: wrap; gap: 8px; }
+@container lfs (max-height: 560px) {
+  .lf-qc .lf-qadd { min-height: 46px; } .lf-qc .lf-qadd b { font-size: 24px; } .lf-qt { padding: 6px; gap: 4px; } .lf-qc h3 { margin-top: 8px; }
+  .lf-pmi { grid-template-columns: repeat(3, 1fr); } .lf-pmi button { min-height: 54px; padding: 8px 12px; } .lf-pm .lf-sh-in > .jbtn { min-height: 44px; }
+}
+/* Con 2 jugadores el botón del centro cae justo bajo las vidas: las casillas de comandante van a un lado */
+.lf.n2 .lf-life { position: relative; } .lf.n2 .lf-cg { position: absolute; right: 4%; top: 50%; transform: translateY(-50%); }
+.lf.n2 .lf-r > .lf-p:first-child .lf-cg { right: auto; left: 4%; }

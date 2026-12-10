@@ -813,14 +813,14 @@ r.get(['/commander/:id/vidas', '/commander/:id/vidas-beta'], (req, res) => {
   res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep">
     <div id="life" data-id="${ev.id}"></div>
     <script>window.__LSNAP = ${json({ id: ev.id, name: ev.name, status: ev.status, round: snap.round, pods: snap.pods.map(p => ({ id: p.id, table: p.table, reported: p.reported, players: p.players.map(x => ({ id: x.id, name: x.name, deck: x.deck, seat: x.seat })) })), roster: snap.roster.map(x => ({ id: x.id, name: x.name, username: x.username, pkey: x.pkey })), pod: Number(req.query.mesa) || null })};</script>
-    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script><script src="/static/lifefx.js"></script>') : ''}<script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
+    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
 });
 // Contador de vidas casual: sin torneo ni resultados, todo se guarda en el propio aparato
 r.get(['/vidas', '/vidas-beta'], (req, res) => {
   res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep lfcas">
     ${pubChrome()}<main class="pub lf-main"><div id="life"></div></main>
     <script>window.__LSNAP = ${json({ casual: true, league: feature('casual_league') })}; window.__STORE = ${json(settings().store_name || '')};</script>
-    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script><script src="/static/lifefx.js"></script>') : ''}<script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
+    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
 });
 r.get('/vidas.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({ name: 'MoguDeck · Contador de vidas', short_name: 'MoguDeck', start_url: 'vidas', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0d0d0d', theme_color: '#0d0d0d',
