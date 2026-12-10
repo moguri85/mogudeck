@@ -2611,3 +2611,5 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 .sw-sug span { display: flex; flex-direction: column; min-width: 0; } .sw-sug b { font: 700 15px var(--font); } .sw-sug small { color: #666; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-sug img { flex: none; width: 64px; height: 46px; object-fit: cover; border-radius: 6px; background: #eee; } .sw-sug img + i { width: 10px; height: 10px; margin-left: -4px; }
 .sw-p.art::before { background-position: center 35%; }
+/* La ilustración se gira con el panel: cada jugador la ve derecha desde su sitio */
+.sw-p.rot.art::before, .sw-p.rot.art::after { transform: rotate(180deg); }
