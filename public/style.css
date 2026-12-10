@@ -2524,7 +2524,7 @@ body.lifep #swu { position: fixed; inset: 0; }
 .sw-p { position: relative; flex: 1; min-width: 0; border-radius: 18px; overflow: hidden; color: #fff; container-type: size; isolation: isolate;
   background: linear-gradient(160deg, color-mix(in srgb, var(--c) 85%, #fff 15%), color-mix(in srgb, var(--c) 70%, #000 30%)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .sw-p.blue { --c: var(--blue); } .sw-p.green { --c: var(--green); } .sw-p.red { --c: var(--red); } .sw-p.yellow { --c: var(--yellow); }
-.sw-p.art::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.55)), var(--art) center / cover no-repeat; }
+.sw-p.art::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0,0,0,.45), rgba(0,0,0,.25) 40%, rgba(0,0,0,.6)), var(--art) center / cover no-repeat; }
 .sw-p.art { background: color-mix(in srgb, var(--c) 60%, #000 40%); }
 .sw-p.art::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, transparent), transparent 60%); }
 .sw-p.danger { box-shadow: inset 0 0 0 3px #ff5a4f, 0 0 18px rgba(255,90,79,.45); }
@@ -2609,3 +2609,5 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 .sw-sug button:last-child { border-bottom: 0; } .sw-sug button:hover, .sw-sug button:focus-visible { background: #fff4ea; }
 .sw-sug i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #999; } .sw-sug i.blue { background: #1f5fbf; } .sw-sug i.green { background: #23833a; } .sw-sug i.red { background: #b8322b; } .sw-sug i.yellow { background: #c98b0c; }
 .sw-sug span { display: flex; flex-direction: column; min-width: 0; } .sw-sug b { font: 700 15px var(--font); } .sw-sug small { color: #666; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-sug img { flex: none; width: 64px; height: 46px; object-fit: cover; border-radius: 6px; background: #eee; } .sw-sug img + i { width: 10px; height: 10px; margin-left: -4px; }
+.sw-p.art::before { background-position: center 35%; }
