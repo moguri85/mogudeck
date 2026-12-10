@@ -12,9 +12,17 @@
   const FICHAS = { shield: ['Escudo', '🛡'], exp: ['Experiencia', 'Exp'], droid: ['Droide de combate', 'Droides'], clone: ['Soldado clon', 'Clones'], xwing: ['Caza X-wing', 'X-wing'], tie: ['Caza TIE', 'TIE'] };
   const B = window.__BASE || '';
   let BASES = [];
-  const baseByName = v => { const k = String(v || '').trim().toLowerCase(); return k ? BASES.find(b => `${b.name}${b.sub ? ' · ' + b.sub : ''}`.toLowerCase() === k || b.name.toLowerCase() === k) || null : null; };
-  fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { BASES = Array.isArray(l) ? l : []; const dl = document.getElementById('sw-bases'); if (dl) dl.innerHTML = dlOpts(); }).catch(() => {});
-  const dlOpts = () => BASES.map(b => `<option value="${esc(b.name + (b.sub ? ' · ' + b.sub : ''))}">${b.hp} PV${b.set ? ` · ${esc(b.set)}` : ''}</option>`).join('');
+  const bLabel = b => `${b.name}${b.sub ? ` (${b.sub})` : ''}`;
+  const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const baseByName = v => { const k = nrm(v); return k ? BASES.find(b => nrm(bLabel(b)) === k) || BASES.find(b => nrm(b.name) === k) || null : null; };
+  fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { BASES = Array.isArray(l) ? l : []; }).catch(() => {});
+  // Sugerencias al escribir: por nombre, planeta, colección o aspecto («rojo», «agresión»)
+  const ASPW = { blue: 'azul vigilancia', green: 'verde mando', red: 'rojo agresion', yellow: 'amarillo astucia' };
+  function suggest(q) {
+    const w = nrm(q).split(' ').filter(Boolean); if (!w.length) return [];
+    const hay = b => nrm(`${b.name} ${b.sub || ''} ${b.set} ${b.setName || ''} ${ASPW[b.asp] || ''} ${b.hp}`);
+    return BASES.filter(b => w.every(x => hay(b).includes(x))).sort((a, b) => (nrm(b.name).startsWith(w[0]) - nrm(a.name).startsWith(w[0])) || a.name.localeCompare(b.name)).slice(0, 8);
+  }
   let st = null, undo = [], sheet = null, menu = false, wake = null;
   const bubbles = {};
   try { st = JSON.parse(store.get(KEY) || 'null'); } catch (e) { st = null; }
@@ -42,9 +50,9 @@
     const c = cfg();
     const row = i => `<div class="sw-sp" data-i="${i}">
       <input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="22" aria-label="Nombre del jugador ${i + 1}">
-      <input name="b${i}" value="${esc((c.base || [])[i] || '')}" list="sw-bases" placeholder="Base (busca por nombre)" autocomplete="off" aria-label="Base del jugador ${i + 1}" data-base="${i}">
+      <div class="sw-bwrap"><input name="b${i}" value="${esc((c.base || [])[i] || '')}" placeholder="Base: escribe su nombre o planeta" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Base del jugador ${i + 1}" aria-autocomplete="list" data-base="${i}"><div class="sw-sug" data-sug="${i}" role="listbox" hidden></div></div>
       <div class="sw-asp" role="radiogroup" aria-label="Aspecto de la base">${Object.entries(ASPECT).map(([k, l]) => `<label class="${k}" title="${l}"><input type="radio" name="a${i}" value="${k}" ${(c.asp[i] || ['blue', 'red', 'green', 'yellow'][i]) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-      <label class="sw-hp">PV de la base<select name="h${i}">${[30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map(v => `<option ${(c.hp[i] || 30) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>`;
+      <label class="sw-hp">PV de la base<select name="h${i}">${[35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map(v => `<option ${(c.hp[i] || 30) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>`;
     return `<div class="lf-pick lf-setup sw-setup"><h1>Contador de Star Wars: Unlimited</h1>
       <p>Daño de cada base, Iniciativa, la Fuerza, acciones épicas y rondas. Se guarda solo en este aparato.</p>
       <form data-setup class="${c.mode === 'ts' ? 'ts' : ''}">
@@ -55,7 +63,6 @@
         <p class="lf-note sw-tsonly">Twin Suns: dos líderes cada uno. Cada ronda se coge un contador (Iniciativa, Disparo o Plan). Al destruir una base te curas 5 y empieza la última ronda: gana quien acabe con más PV.</p>
         <button class="jbtn big">Empezar</button>
       </form>
-      <datalist id="sw-bases">${dlOpts()}</datalist>
       <p class="sw-other"><a href="vidas">¿Magic? Contador de vidas →</a></p></div>`;
   }
   function bindSetup() {
@@ -63,8 +70,24 @@
     const show = () => { const ts = f.mode.value === 'ts', n = ts ? Number((f.querySelector('input[name=n]:checked') || {}).value || 4) : 2; f.classList.toggle('ts', ts); f.querySelectorAll('.sw-sp').forEach(d => { d.hidden = Number(d.dataset.i) >= n; }); };
     f.querySelectorAll('input[name=mode], input[name=n]').forEach(r => { r.onchange = show; }); show();
     // Al elegir la base se ponen solos sus PV y su aspecto
-    f.querySelectorAll('[data-base]').forEach(inp => { inp.oninput = () => { const b = baseByName(inp.value), i = inp.dataset.base; if (!b) return;
-      f['h' + i].value = String(b.hp); if (b.asp) { const r = f.querySelector(`input[name=a${i}][value=${b.asp}]`); if (r) r.checked = true; } }; });
+    const apply = (i, b) => { f['h' + i].value = String(b.hp); if (b.asp) { const r = f.querySelector(`input[name=a${i}][value=${b.asp}]`); if (r) r.checked = true; } };
+    f.querySelectorAll('[data-base]').forEach(inp => {
+      const i = inp.dataset.base, box = f.querySelector(`[data-sug="${i}"]`);
+      let list = [];
+      const draw = () => {
+        list = suggest(inp.value); const exact = baseByName(inp.value);
+        box.hidden = !list.length || (exact && list.length === 1 && list[0] === exact);
+        box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}"><i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${b.hp} PV${b.epic ? ' · acción épica' : ''} · ${esc(b.setName || b.set)}</small></span></button>`).join('');
+      };
+      const pickB = b => { inp.value = bLabel(b); apply(i, b); box.hidden = true; };
+      inp.oninput = () => { draw(); const b = baseByName(inp.value); if (b) apply(i, b); };
+      inp.onfocus = () => { if (inp.value && !baseByName(inp.value)) draw(); };
+      // Enter elige la primera sugerencia (o la que ya coincide) y no envía el formulario
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = !box.hidden && list.length ? list[0] : baseByName(inp.value); if (b) pickB(b); inp.blur(); } if (e.key === 'Escape') box.hidden = true; };
+      inp.onblur = () => setTimeout(() => { box.hidden = true; }, 150);
+      box.onpointerdown = e => e.preventDefault(); // que no se pierda el foco antes de elegir
+      box.onclick = e => { const btn = e.target.closest('[data-k]'); if (btn) pickB(list[Number(btn.dataset.k)]); };
+    });
     f.onsubmit = e => {
       e.preventDefault();
       const fd = new FormData(f), mode = fd.get('mode') === 'ts' ? 'ts' : 'premier', n = mode === 'ts' ? Number(fd.get('n')) || 4 : 2;

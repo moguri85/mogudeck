@@ -2602,3 +2602,10 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 .sw-tray .sw-ctok { flex: 1; max-width: 140px; min-height: 40px; }
 .sw-num b { font-size: clamp(44px, min(40cqh, 58cqw), 150px); }
 @container (max-width: 240px) { .sw-chip { min-height: 28px; padding: 2px 9px; font-size: 11px; } .sw-in footer { gap: 4px; } .sw-num small { font-size: 10px; } .sz { font-size: 26px; } .sw-in { padding: 8px 6px; } }
+/* Autocompletar bases */
+.sw-bwrap { position: relative; }
+.sw-sug { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid #d6d6d6; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.18); overflow: hidden; max-height: 320px; overflow-y: auto; }
+.sw-sug button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; border-bottom: 1px solid #f0f0f0; background: #fff; text-align: left; cursor: pointer; font: inherit; color: #111; }
+.sw-sug button:last-child { border-bottom: 0; } .sw-sug button:hover, .sw-sug button:focus-visible { background: #fff4ea; }
+.sw-sug i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #999; } .sw-sug i.blue { background: #1f5fbf; } .sw-sug i.green { background: #23833a; } .sw-sug i.red { background: #b8322b; } .sw-sug i.yellow { background: #c98b0c; }
+.sw-sug span { display: flex; flex-direction: column; min-width: 0; } .sw-sug b { font: 700 15px var(--font); } .sw-sug small { color: #666; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

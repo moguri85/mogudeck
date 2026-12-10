@@ -1,6 +1,7 @@
 'use strict';
-// Bases de Star Wars: Unlimited (nombre, PV, aspecto, ilustración y si tienen acción épica), sacadas de la API pública
-// de swu-db.com. Se descargan una vez al día y se guardan en ajustes, para que el contador funcione aunque la API falle.
+// Bases de Star Wars: Unlimited (nombre, planeta, PV, aspecto y si tienen acción épica). Van incluidas en la web
+// (src/data/swu-bases.json, datos de swu-db.com) y, si la API pública de swu-db.com responde, se actualizan una vez al
+// día (y así llegan también las bases nuevas y la ilustración de cada una).
 const { setting, setSetting, log } = require('./db');
 
 const API = (process.env.SWUDB_URL || 'https://api.swu-db.com').replace(/\/$/, '');
@@ -16,10 +17,11 @@ function shape(c) {
   const aspects = [].concat(pick(c, 'Aspects') || []).map(a => String(a).toLowerCase());
   const text = String(pick(c, 'FrontText', 'Text') || '');
   const hp = Number(pick(c, 'HP', 'Hp'));
-  return { name: String(name), sub: pick(c, 'Subtitle') || null, set: pick(c, 'Set') || '', num: String(pick(c, 'Number') || ''),
+  return { name: String(name), sub: pick(c, 'Subtitle') || null, set: pick(c, 'Set') || '', num: String(pick(c, 'Number') || ''), setName: null,
     hp: Number.isFinite(hp) && hp > 0 ? hp : 30, asp: ASP[aspects.find(a => ASP[a])] || null, art: pick(c, 'FrontArt', 'Image') || null,
     epic: /epic action/i.test(text), text: text.slice(0, 300) };
 }
+const BUNDLED = (() => { try { return require('./data/swu-bases.json').bases || []; } catch (e) { return []; } })();
 let mem = null, busy = null;
 function stored() { try { return JSON.parse(setting('swu_bases') || 'null'); } catch (e) { return null; } }
 async function refresh() {
@@ -30,17 +32,19 @@ async function refresh() {
   // Una por nombre (las reimpresiones repiten base): la de la colección más reciente que traiga ilustración
   const seen = new Map();
   for (const b of list) { const k = `${b.name}|${b.sub || ''}`.toLowerCase(); if (!seen.has(k) || (!seen.get(k).art && b.art)) seen.set(k, b); }
+  // Se suman a las incluidas (las de la API mandan: traen la ilustración)
+  for (const b of BUNDLED) { const k = `${b.name}|${b.sub || ''}`.toLowerCase(); if (!seen.has(k)) seen.set(k, b); else seen.set(k, { ...b, ...seen.get(k), setName: b.setName }); }
   const out = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  if (!out.length) throw new Error('swu-db no ha devuelto bases');
+  if (out.length <= BUNDLED.length && !list.length) throw new Error('swu-db no ha devuelto bases');
   mem = { at: Date.now(), list: out }; setSetting('swu_bases', JSON.stringify(mem));
   return mem;
 }
 async function bases() {
   if (!mem) mem = stored();
   if (!mem || Date.now() - mem.at > 86400e3) {
-    if (!busy) busy = refresh().catch(e => { log('warn', `Bases de SWU: ${e.message}`); return null; }).finally(() => { busy = null; });
-    if (!mem) await busy; // la primera vez se espera; después se sirve lo guardado y se actualiza por detrás
+    // Por detrás: mientras, se sirven las incluidas (o lo último que se descargó). Si falla, se reintenta en 6 horas
+    if (!busy) busy = refresh().catch(e => { log('warn', `Bases de SWU (swu-db.com): ${e.message}`); mem = { at: Date.now() - 18 * 3600e3, list: (mem && mem.list) || BUNDLED }; return null; }).finally(() => { busy = null; });
   }
-  return mem ? mem.list : [];
+  return mem && mem.list && mem.list.length ? mem.list : BUNDLED;
 }
 module.exports = { bases, refresh };
