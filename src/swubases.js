@@ -1,0 +1,46 @@
+'use strict';
+// Bases de Star Wars: Unlimited (nombre, PV, aspecto, ilustración y si tienen acción épica), sacadas de la API pública
+// de swu-db.com. Se descargan una vez al día y se guardan en ajustes, para que el contador funcione aunque la API falle.
+const { setting, setSetting, log } = require('./db');
+
+const API = (process.env.SWUDB_URL || 'https://api.swu-db.com').replace(/\/$/, '');
+const UA = { 'User-Agent': 'MoguDeck/1.0 (contador SWU)', Accept: 'application/json' };
+const ASP = { vigilance: 'blue', command: 'green', aggression: 'red', cunning: 'yellow' };
+
+// Lee un campo sin importar mayúsculas (la API usa «Name», «HP», «FrontArt»…)
+const pick = (o, ...ks) => { for (const k of ks) for (const key of Object.keys(o)) if (key.toLowerCase() === k.toLowerCase() && o[key] != null && o[key] !== '') return o[key]; return null; };
+function shape(c) {
+  const name = pick(c, 'Name'); if (!name) return null;
+  const type = String(pick(c, 'Type') || '');
+  if (type && !/base/i.test(type)) return null;
+  const aspects = [].concat(pick(c, 'Aspects') || []).map(a => String(a).toLowerCase());
+  const text = String(pick(c, 'FrontText', 'Text') || '');
+  const hp = Number(pick(c, 'HP', 'Hp'));
+  return { name: String(name), sub: pick(c, 'Subtitle') || null, set: pick(c, 'Set') || '', num: String(pick(c, 'Number') || ''),
+    hp: Number.isFinite(hp) && hp > 0 ? hp : 30, asp: ASP[aspects.find(a => ASP[a])] || null, art: pick(c, 'FrontArt', 'Image') || null,
+    epic: /epic action/i.test(text), text: text.slice(0, 300) };
+}
+let mem = null, busy = null;
+function stored() { try { return JSON.parse(setting('swu_bases') || 'null'); } catch (e) { return null; } }
+async function refresh() {
+  const r = await fetch(`${API}/cards/search?q=${encodeURIComponent('type:base')}&format=json`, { headers: UA, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`swu-db ${r.status}`);
+  const j = await r.json();
+  const list = (Array.isArray(j) ? j : j.data || j.cards || []).map(shape).filter(Boolean);
+  // Una por nombre (las reimpresiones repiten base): la de la colección más reciente que traiga ilustración
+  const seen = new Map();
+  for (const b of list) { const k = `${b.name}|${b.sub || ''}`.toLowerCase(); if (!seen.has(k) || (!seen.get(k).art && b.art)) seen.set(k, b); }
+  const out = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  if (!out.length) throw new Error('swu-db no ha devuelto bases');
+  mem = { at: Date.now(), list: out }; setSetting('swu_bases', JSON.stringify(mem));
+  return mem;
+}
+async function bases() {
+  if (!mem) mem = stored();
+  if (!mem || Date.now() - mem.at > 86400e3) {
+    if (!busy) busy = refresh().catch(e => { log('warn', `Bases de SWU: ${e.message}`); return null; }).finally(() => { busy = null; });
+    if (!mem) await busy; // la primera vez se espera; después se sirve lo guardado y se actualiza por detrás
+  }
+  return mem ? mem.list : [];
+}
+module.exports = { bases, refresh };

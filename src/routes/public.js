@@ -822,6 +822,16 @@ r.get(['/vidas', '/vidas-beta'], (req, res) => {
     <script>window.__LSNAP = ${json({ casual: true, league: feature('casual_league') })}; window.__STORE = ${json(settings().store_name || '')};</script>
     ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
 });
+// Contador de Star Wars: Unlimited (1 contra 1 y Twin Suns): bases, Iniciativa, la Fuerza, fichas y rondas
+r.get('/swu', (req, res) => {
+  res.send(lifeHtml(html`${head('Contador de Star Wars: Unlimited', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="public lfcas swup">
+    ${pubChrome()}<main class="pub lf-main"><div id="swu"></div></main>
+    <script src="/static/ui.js"></script><script src="/static/swu.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
+});
+r.get('/api/swu/bases', async (req, res) => {
+  const list = await require('../swubases').bases().catch(() => []);
+  res.set('Cache-Control', 'public, max-age=3600').json(list);
+});
 r.get('/vidas.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({ name: 'MoguDeck · Contador de vidas', short_name: 'MoguDeck', start_url: 'vidas', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0d0d0d', theme_color: '#0d0d0d',
     icons: [{ src: 'static/img/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'static/img/icon-512.png', sizes: '512x512', type: 'image/png' }] }));
