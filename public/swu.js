@@ -9,8 +9,6 @@
   const KEY = 'mt_swu', CFG = 'mt_swu_cfg';
   const ASPECT = { blue: 'Vigilancia', green: 'Mando', red: 'Agresión', yellow: 'Astucia' };
   const TOKENS = { init: 'Iniciativa', blast: 'Disparo', plan: 'Plan' };
-  // Fichas en juego de cada jugador (la Fuerza va aparte, con su propio botón)
-  const FICHAS = { shield: ['Escudo', '🛡'], exp: ['Experiencia', 'Exp'], droid: ['Droide de combate', 'Droides'], clone: ['Soldado clon', 'Clones'], xwing: ['Caza X-wing', 'X-wing'], tie: ['Caza TIE', 'TIE'] };
   const B = window.__BASE || '';
   let BASES = [];
   const bLabel = b => `${b.name}${b.sub ? ` (${b.sub})` : ''}`;
@@ -136,6 +134,27 @@
   }
   // ¿Quién empieza con la Iniciativa? (en la 2ª y 3ª partida elige quien ha perdido la anterior)
   function askFirst(loser) { sheet = { kind: 'first', loser: loser || null }; }
+  // ¿Está en la fila de arriba (panel girado)? Para girar hacia él lo que tiene que leer
+  const isTop = p => { const n = st.players.length, i = st.players.indexOf(p); return n === 2 || n === 3 ? i === 0 : i < 2; };
+  // Sorteo con animación: se van iluminando los paneles y se para en quien gana
+  let raffling = false;
+  function runRaffle() {
+    if (raffling) return;
+    const ps = alive(), win = ps[Math.floor(Math.random() * ps.length)], steps = ps.length * 4 + ps.indexOf(win);
+    sheet = null; raffling = true; render();
+    let i = 0;
+    const tick = () => {
+      root.querySelectorAll('.sw-p.raffle').forEach(e => e.classList.remove('raffle'));
+      const el = root.querySelector(`.sw-p[data-pid="${ps[i % ps.length].id}"]`); if (el) el.classList.add('raffle');
+      if (i >= steps) {
+        buzz([30, 40, 60]);
+        setTimeout(() => { raffling = false; sheet = { kind: 'first', loser: win.id, won: true }; render(); const w = root.querySelector(`.sw-p[data-pid="${win.id}"]`); if (w) w.classList.add('won'); }, 650);
+        return;
+      }
+      i++; setTimeout(tick, 70 + Math.pow(i / steps, 3) * 380);
+    };
+    tick();
+  }
 
   // ---------- Partida ----------
   function bump(pid, d) {
@@ -194,7 +213,6 @@
     const b = bubbles[p.id], pct = Math.min(100, Math.round(p.dmg * 100 / p.hp)), danger = left(p) <= 5;
     const toks = Object.entries(TS() ? st.tokens : { init: st.init }).filter(([, v]) => v === p.id).map(([k]) => `<span class="sw-tok ${k}">${TOKENS[k]}</span>`).join('');
     const chip = (attr, on, label, title) => `<button class="sw-chip ${on ? 'on' : ''}" ${attr} aria-pressed="${on}" title="${title}">${label}</button>`;
-    const fichas = Object.entries(p.tok || {}).filter(([, v]) => v > 0).map(([k, v]) => `<span>${FICHAS[k][1]} ${v}</span>`).join('');
     return `<section class="sw-p ${p.asp} ${rot ? 'rot' : ''} ${p.out ? 'out' : ''} ${danger && !p.out ? 'danger' : ''} ${p.art ? 'art' : ''}" data-pid="${p.id}" ${p.art ? `style="--art:url('${String(p.art).replace(/'/g, '%27')}')"` : ''}><div class="sw-in">
       <header><b>${esc(p.name)}</b>${p.base ? `<small class="sw-bn">${esc(p.base)}</small>` : ''}${toks}${st.bo3 ? `<span class="sw-wins">${'●'.repeat(st.score[p.id] || 0)}${'○'.repeat(Math.max(0, 2 - (st.score[p.id] || 0)))}</span>` : ''}</header>
       ${p.out ? `<div class="sw-outm"><b>Base destruida</b>${p.by ? `<span>por ${esc(byId(p.by).name)}</span>` : ''}</div>`
@@ -203,8 +221,7 @@
         <button class="sz plus" data-z="${p.id}" data-d="1" aria-label="Sumar 1 de daño a ${esc(p.name)}"><span>+</span></button></div>
       <div class="sw-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
       <footer>${p.lead.map((on, k) => chip(`data-lead="${p.id}" data-k="${k}"`, on, p.lead.length > 1 ? `Líder ${k + 1}` : 'Líder', on ? 'Líder desplegado (acción épica usada)' : 'Toca al desplegar el líder')).join('')}
-        ${p.baseEpic === false ? '' : chip(`data-epic="${p.id}"`, p.epic, 'Épica base', 'Acción épica de la base usada')}${chip(`data-force="${p.id}"`, p.force, 'Fuerza', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza')}
-        <button class="sw-chip fichas" data-fichas="${p.id}">${fichas || 'Fichas'}</button></footer>`}
+        ${p.baseEpic === false ? '' : chip(`data-epic="${p.id}"`, p.epic, 'Épica base', 'Acción épica de la base usada')}${chip(`data-force="${p.id}"`, p.force, 'Fuerza', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza')}</footer>`}
     </div></section>`;
   }
   function midView() {
@@ -220,13 +237,16 @@
     if (!sheet) return '';
     const wrap = (h, inner, cls = '') => `<div class="lf-sheet sw-sheet ${cls}" role="dialog"><div class="lf-sh-in"><h2>${h}</h2>${inner}</div></div>`;
     const pbtns = (attr, list, extra = '') => `<div class="sw-pick">${list.map(p => `<button ${attr}="${p.id}" class="${p.asp}">${esc(p.name)}</button>`).join('')}${extra}</div>`;
-    if (sheet.kind === 'fichas') {
-      const p = byId(sheet.pid);
-      return wrap(`Fichas de ${esc(p.name)}`, `<p class="small">Las que tiene en juego. Toca + o − (la Fuerza va con su botón).</p><div class="sw-fl">${Object.entries(FICHAS).map(([k, [l]]) => `<div class="sw-fr"><span>${l}</span><button data-fk="${k}" data-fd="-1" aria-label="Quitar">−</button><b>${(p.tok || {})[k] || 0}</b><button data-fk="${k}" data-fd="1" aria-label="Sumar">+</button></div>`).join('')}</div><button class="jbtn big" data-close-sw>Hecho</button>`, sheet.rot ? 'rot' : '');
-    }
     if (sheet.kind === 'first') {
-      const l = sheet.loser ? byId(sheet.loser) : null;
-      return wrap(l ? `${esc(l.name)} elige quién empieza` : '¿Quién empieza con la Iniciativa?', `${l ? `<p class="small">Partida ${st.game}. Quien perdió la anterior elige.</p>` : ''}${pbtns('data-first', st.players, '<button data-first="rand" class="ghost">Sortear</button>')}`);
+      const ch = sheet.loser ? byId(sheet.loser) : null;
+      // Sin nadie que elija todavía (1ª partida): sorteo con animación; quien gana elige
+      if (!ch) return wrap('¿Quién elige quién empieza?', `<p class="small">Quien gane el sorteo elige quién empieza con la Iniciativa.</p>
+        <button class="jbtn big" data-raffle>Sortear</button>
+        <details class="sw-hand"><summary>Ya lo hemos sorteado: empieza…</summary>${pbtns('data-first', st.players)}</details>`);
+      const why = sheet.won ? 'Has ganado el sorteo' : `Perdiste la partida ${st.game - 1}`;
+      const others = st.players.filter(p => p.id !== ch.id);
+      return wrap(`${esc(ch.name)}, ¿quién empieza?`, `<p class="small">${why}: eliges quién empieza con la Iniciativa.</p>
+        <div class="sw-pick"><button data-first="${ch.id}" class="${ch.asp}">Empiezo yo</button>${others.map(p => `<button data-first="${p.id}" class="${p.asp}">Empieza ${esc(p.name)}</button>`).join('')}</div>`, isTop(ch) ? 'rot' : '');
     }
     if (sheet.kind === 'claim') {
       return wrap(`¿Quién coge ${sheet.tok === 'init' ? 'la Iniciativa' : sheet.tok === 'blast' ? 'el Disparo' : 'el Plan'}?`, `${sheet.tok === 'blast' ? '<p class="small">Hace 1 de daño a la base de cada rival.</p>' : sheet.tok === 'plan' ? '<p class="small">Roba 1 carta y pon 1 de tu mano debajo del mazo.</p>' : ''}${pbtns('data-who', alive().filter(p => !(sheet.tok === 'init' && p.id === st.init)), st.tokens[sheet.tok] && sheet.tok !== 'init' ? '<button data-unclaim class="ghost">Devolverlo</button>' : '')}<button class="link" data-close-sw>Cancelar</button>`);
@@ -288,8 +308,6 @@
     on('[data-epic]', b => { snap(); const p = byId(b.dataset.epic); p.epic = !p.epic; buzz(8); save(); render(); });
     on('[data-force]', b => { snap(); const p = byId(b.dataset.force); p.force = !p.force; buzz(8); save(); render(); });
     on('[data-undo]', () => doUndo());
-    on('[data-fichas]', b => { const el = b.closest('.sw-p'); sheet = { kind: 'fichas', pid: Number(b.dataset.fichas), rot: el && el.classList.contains('rot') }; render(); });
-    on('[data-fk]', b => { const p = byId(sheet.pid); snap('f' + p.id + b.dataset.fk); p.tok = p.tok || {}; p.tok[b.dataset.fk] = Math.max(0, (p.tok[b.dataset.fk] || 0) + Number(b.dataset.fd)); buzz(6); save(); render(); });
     on('[data-round]', () => { if (st.done) return; if (TS() && st.final) { sheet = null; newRound(); } else newRound(); });
     on('[data-round-dn]', () => { snap(); st.round = Math.max(1, st.round - 1); menu = false; save(); render(); });
     on('[data-claim]', b => {
@@ -299,6 +317,7 @@
     });
     on('[data-who]', b => claim(sheet.tok, Number(b.dataset.who)));
     on('[data-unclaim]', () => { snap(); st.tokens[sheet.tok] = null; sheet = null; save(); render(); });
+    on('[data-raffle]', () => runRaffle());
     on('[data-first]', b => { snap(); const v = b.dataset.first; const p = v === 'rand' ? st.players[Math.floor(Math.random() * st.players.length)] : byId(v); st.init = p.id; if (TS()) st.tokens.init = p.id; sheet = null; buzz(15); save(); render(); });
     on('[data-wingame]', () => { const s = sheet; sheet = null; winGame(s.w, s.l); });
     on('[data-notyet]', () => { sheet = null; doUndo(); });
@@ -312,7 +331,7 @@
     on('[data-close-sw]', () => { sheet = null; render(); });
     on('[data-full]', () => { menu = false; const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); render(); });
     // Tocar fuera de la hoja la cierra (menos las que piden una decisión)
-    root.querySelectorAll('.sw-sheet').forEach(s => { s.onclick = e => { if (e.target !== s) return; if (menu) { menu = false; render(); } else if (sheet && ['claim', 'match', 'results', 'fichas'].includes(sheet.kind)) { sheet = null; render(); } }; });
+    root.querySelectorAll('.sw-sheet').forEach(s => { s.onclick = e => { if (e.target !== s) return; if (menu) { menu = false; render(); } else if (sheet && ['claim', 'match', 'results'].includes(sheet.kind)) { sheet = null; render(); } }; });
   }
   // Terminar a mano una partida de 1 contra 1 (alguien se rinde, se acaba el tiempo…)
   const baseSheet = sheetView;
