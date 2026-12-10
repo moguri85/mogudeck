@@ -19,10 +19,40 @@
   fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { BASES = Array.isArray(l) ? l : []; }).catch(() => {});
   // Sugerencias al escribir: por nombre, planeta, colección o aspecto («rojo», «agresión»)
   const ASPW = { blue: 'azul vigilancia', green: 'verde mando', red: 'rojo agresion', yellow: 'amarillo astucia' };
+  // Distancia de edición (para aceptar fallos al escribir: «scariff», «secutiry», «jeda»…)
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  // Cuánto se parece una palabra escrita a una de la base: 3 si la contiene, 2 si empieza igual con una letra mal, 1 si tiene 1-2 fallos
+  function wordScore(x, words, all) {
+    if (all.includes(x)) return 3;
+    if (x.length < 3) return 0;
+    const tol = x.length >= 7 ? 2 : 1;
+    let best = 0;
+    for (const t of words) {
+      if (lev(x, t.slice(0, x.length)) <= tol) best = Math.max(best, 2);
+      else if (lev(x, t) <= tol) best = Math.max(best, 1);
+    }
+    return best;
+  }
   function suggest(q) {
     const w = nrm(q).split(' ').filter(Boolean); if (!w.length) return [];
-    const hay = b => nrm(`${b.name} ${b.sub || ''} ${b.set} ${b.setName || ''} ${ASPW[b.asp] || ''} ${b.hp}`);
-    return BASES.filter(b => w.every(x => hay(b).includes(x))).sort((a, b) => (nrm(b.name).startsWith(w[0]) - nrm(a.name).startsWith(w[0])) || a.name.localeCompare(b.name)).slice(0, 8);
+    const scored = [];
+    for (const b of BASES) {
+      const all = nrm(`${b.name} ${b.sub || ''} ${b.set} ${b.setName || ''} ${ASPW[b.asp] || ''} ${b.hp}`), words = all.split(' ');
+      let s = 0, ok = true;
+      const nAll = nrm(b.name), nWords = nAll.split(' ');
+      for (const x of w) { const v = wordScore(x, words, all); if (!v) { ok = false; break; } s += v + (wordScore(x, nWords, nAll) ? 1 : 0); } // el nombre cuenta más que el planeta
+      if (ok) scored.push([b, s + (nrm(b.name).startsWith(w[0]) ? 1 : 0)]);
+    }
+    return scored.sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name)).slice(0, 8).map(x => x[0]);
   }
   let st = null, undo = [], sheet = null, menu = false, wake = null;
   const bubbles = {};
