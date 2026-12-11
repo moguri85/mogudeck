@@ -2612,7 +2612,7 @@ body.lifep #swu { position: fixed; inset: 0; }
 @container (max-height: 200px) { .sw-bn { display: none; } .sw-s { min-height: 40px; } .sw-s small { display: none; } .sw-in { padding: 6px 8px; } .sw-st { margin: 0 -8px -6px; } .sw-bar { margin: 4px -8px 0; } }
 body.public.lfcas .sw-sp input:not([type=radio]) { min-height: 46px; border: 1px solid #d6d6d6; border-radius: 10px; padding: 0 12px; font: 500 16px var(--font); background: #fff; color: var(--ink); }
 body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border: 1px solid #d6d6d6; padding: 0 8px; font: 600 16px var(--font); background: #fff; }
-.sw .lf-sheet { z-index: 40; }
+.sw .lf-sheet { z-index: 40; position: fixed; inset: 0; } /* fija a la pantalla: en Safari, dentro de la rejilla, podía quedar fuera de sitio y bloquear la partida */
 .sw-sheet .jbtn { display: block; width: 100%; min-height: 50px; border: 0; border-radius: 99px; background: #f47700; color: #111; font: 800 17px var(--font); cursor: pointer; margin-top: 8px; }
 .sw-mid.ts { flex-direction: column; gap: 6px; } .sw-mrow, .sw-tray { display: flex; gap: 8px; justify-content: center; width: 100%; }
 .sw-tray .sw-ctok { flex: 1; max-width: 140px; min-height: 40px; }

@@ -314,6 +314,7 @@
     const onSetup = !st;
     document.body.classList.toggle('public', onSetup); document.body.classList.toggle('lifep', !onSetup);
     if (onSetup) { root.innerHTML = setupView(); bindSetup(); return; }
+    if (window.scrollY) window.scrollTo(0, 0); // venimos de la pantalla de preparar, que se desplaza
     const n = st.players.length, ps = st.players;
     // 1 contra 1: uno enfrente (girado). Twin Suns: la mitad de arriba girada
     const top = n === 2 ? [ps[0]] : n === 3 ? [ps[0]] : [ps[0], ps[1]], bot = n === 2 ? [ps[1]] : n === 3 ? [ps[2], ps[1]] : [ps[3], ps[2]];
