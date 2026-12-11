@@ -212,7 +212,8 @@
   function panel(p, rot) {
     const b = bubbles[p.id], pct = Math.min(100, Math.round(p.dmg * 100 / p.hp)), danger = left(p) <= 5;
     const toks = Object.entries(TS() ? st.tokens : { init: st.init }).filter(([, v]) => v === p.id).map(([k]) => `<span class="sw-tok ${k}">${TOKENS[k]}</span>`).join('');
-    const chip = (attr, on, label, title) => `<button class="sw-chip ${on ? 'on' : ''}" ${attr} aria-pressed="${on}" title="${title}">${label}</button>`;
+    // Barra de estado: carta derecha = disponible; carta girada (agotada) = ya usada
+    const cell = (attr, cls, label, state, title, pressed) => `<button class="sw-s ${cls}" ${attr} aria-pressed="${pressed}" title="${title}"><i aria-hidden="true"></i><b>${label}</b><small>${state}</small></button>`;
     return `<section class="sw-p ${p.asp} ${rot ? 'rot' : ''} ${p.out ? 'out' : ''} ${danger && !p.out ? 'danger' : ''} ${p.art ? 'art' : ''}" data-pid="${p.id}" ${p.art ? `style="--art:url('${String(p.art).replace(/'/g, '%27')}')"` : ''}><div class="sw-in">
       <header><b>${esc(p.name)}</b>${p.base ? `<small class="sw-bn">${esc(p.base)}</small>` : ''}${toks}${st.bo3 ? `<span class="sw-wins">${'●'.repeat(st.score[p.id] || 0)}${'○'.repeat(Math.max(0, 2 - (st.score[p.id] || 0)))}</span>` : ''}</header>
       ${p.out ? `<div class="sw-outm"><b>Base destruida</b>${p.by ? `<span>por ${esc(byId(p.by).name)}</span>` : ''}</div>`
@@ -220,8 +221,7 @@
         <div class="sw-num"><b aria-live="polite">${p.dmg}</b><small>de daño · quedan ${left(p)} PV</small>${b ? `<em class="${b.v > 0 ? 'up' : 'down'}">${b.v > 0 ? '+' : ''}${b.v}</em>` : ''}</div>
         <button class="sz plus" data-z="${p.id}" data-d="1" aria-label="Sumar 1 de daño a ${esc(p.name)}"><span>+</span></button></div>
       <div class="sw-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <footer>${p.lead.map((on, k) => chip(`data-lead="${p.id}" data-k="${k}"`, on, p.lead.length > 1 ? `Líder ${k + 1}` : 'Líder', on ? 'Líder desplegado (acción épica usada)' : 'Toca al desplegar el líder')).join('')}
-        ${p.baseEpic === false ? '' : chip(`data-epic="${p.id}"`, p.epic, 'Épica base', 'Acción épica de la base usada')}${chip(`data-force="${p.id}"`, p.force, 'Fuerza', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza')}</footer>`}
+      <footer class="sw-st">${p.lead.map((on, k) => cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', p.lead.length > 1 ? `Líder ${k + 1}` : 'Líder', on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'listo', on ? 'Líder desplegado (toca para deshacer)' : 'Toca al desplegar el líder', on)).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'usada' : 'lista', p.epic ? 'Acción épica de la base usada' : 'Toca al usar la acción épica de la base', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
     </div></section>`;
   }
   function midView() {

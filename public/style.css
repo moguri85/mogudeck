@@ -2546,13 +2546,24 @@ body.lifep #swu { position: fixed; inset: 0; }
 .sz { position: absolute; top: 0; bottom: 0; width: 50%; border: 0; background: none; color: rgba(255,255,255,.45); font: 300 34px var(--font); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; z-index: 0; }
 .sz.minus { left: 0; text-align: left; padding-left: 6%; } .sz.plus { right: 0; text-align: right; padding-right: 6%; }
 .sz:active { background: rgba(255,255,255,.08); }
-.sw-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.85); overflow: hidden; margin: 2px 6px 8px; position: relative; z-index: 1; }
+.sw-bar { height: 4px; background: rgba(255,255,255,.8); overflow: hidden; margin: 6px -12px 0; position: relative; z-index: 2; }
 .sw-bar i { display: block; height: 100%; background: #ff5a4f; float: right; transition: width .2s; }
-.sw-in footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; position: relative; z-index: 2; }
-.sw-chip { min-height: 32px; padding: 4px 12px; border-radius: 99px; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.3); color: #fff; font: 700 13px var(--font); cursor: pointer; touch-action: manipulation; }
-.sw-chip.on { background: #fff; color: #111; border-color: #fff; }
-.sw-chip[data-force].on { background: #7fd3ff; color: #012235; border-color: #7fd3ff; box-shadow: 0 0 12px rgba(127,211,255,.7); }
-.sw-chip.fichas { display: inline-flex; gap: 8px; } .sw-chip.fichas span { white-space: nowrap; }
+/* barra de estado pegada al borde: líder, épica, fuerza */
+.sw-st { display: flex; margin: 0 -12px -10px; position: relative; z-index: 2; background: rgba(5,6,10,.55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.sw-s { flex: 1 1 0; min-width: 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; border: 0; border-left: 1px solid rgba(255,255,255,.12); background: none; color: #fff; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font-family: var(--font); }
+.sw-s:first-child { border-left: 0; }
+.sw-s:active { background: rgba(255,255,255,.1); }
+.sw-s b { display: block; font: 800 13px/1 var(--font); white-space: nowrap; }
+.sw-s small { font: 600 10px/1 var(--font); opacity: .75; white-space: nowrap; }
+.sw-s i { order: -1; display: block; width: 9px; height: 13px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); transition: transform .2s; }
+.sw-s { position: relative; } .sw-s i { position: absolute; top: 50%; margin-top: -7px; left: max(8px, calc(50% - 46px)); }
+.sw-s b, .sw-s small { padding-left: 14px; }
+.sw-s.used { color: rgba(255,255,255,.5); } .sw-s.used i { transform: rotate(90deg); background: none; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); }
+.sw-s.force i { width: 11px; height: 11px; margin-top: -6px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); }
+.sw-s.force:not(.on) { color: rgba(255,255,255,.5); }
+.sw-s.force.on { background: rgba(127,211,255,.22); color: #d8f3ff; } .sw-s.force.on i { background: #7fd3ff; box-shadow: 0 0 10px #7fd3ff; }
+.sw-s .n { display: none; }
+.sw-s:focus-visible { outline: 2px solid #f47700; outline-offset: -3px; }
 .sw-outm { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; } .sw-outm b { font: 800 22px var(--font); }
 /* franja del centro */
 .sw-mid { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 2px 0; flex-wrap: wrap; }
@@ -2593,7 +2604,7 @@ body.lifep #swu { position: fixed; inset: 0; }
 .sw-asp input:focus-visible + span { outline: 2px solid #f47700; outline-offset: 2px; }
 .sw-hp { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
 .sw-other { text-align: center; margin-top: 18px; }
-@container (max-height: 200px) { .sw-bn { display: none; } .sw-chip { min-height: 26px; padding: 2px 9px; font-size: 12px; } .sw-in { padding: 6px 8px; } }
+@container (max-height: 200px) { .sw-bn { display: none; } .sw-s { min-height: 40px; } .sw-s small { display: none; } .sw-in { padding: 6px 8px; } .sw-st { margin: 0 -8px -6px; } .sw-bar { margin: 4px -8px 0; } }
 body.public.lfcas .sw-sp input:not([type=radio]) { min-height: 46px; border: 1px solid #d6d6d6; border-radius: 10px; padding: 0 12px; font: 500 16px var(--font); background: #fff; color: var(--ink); }
 body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border: 1px solid #d6d6d6; padding: 0 8px; font: 600 16px var(--font); background: #fff; }
 .sw .lf-sheet { z-index: 40; }
@@ -2601,7 +2612,7 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 .sw-mid.ts { flex-direction: column; gap: 6px; } .sw-mrow, .sw-tray { display: flex; gap: 8px; justify-content: center; width: 100%; }
 .sw-tray .sw-ctok { flex: 1; max-width: 140px; min-height: 40px; }
 .sw-num b { font-size: clamp(44px, min(40cqh, 58cqw), 150px); }
-@container (max-width: 240px) { .sw-chip { min-height: 28px; padding: 2px 9px; font-size: 11px; } .sw-in footer { gap: 4px; } .sw-num small { font-size: 10px; } .sz { font-size: 26px; } .sw-in { padding: 8px 6px; } }
+@container (max-width: 240px) { .sw-st { margin: 0 -6px -8px; } .sw-bar { margin: 6px -6px 0; } .sw-s b { font-size: 11px; } .sw-s .w { display: none; } .sw-s .n { display: inline; } .sw-s b, .sw-s small { padding-left: 0; } .sw-s i { position: static; margin: 0 0 3px; } .sw-s small { font-size: 9px; letter-spacing: -.2px; } .sw-s { padding: 4px 0; } .sw-s b, .sw-s small { max-width: 100%; overflow: hidden; text-overflow: clip; } .sw-num small { font-size: 10px; } .sz { font-size: 26px; } .sw-in { padding: 8px 6px; } }
 /* Autocompletar bases */
 .sw-bwrap { position: relative; }
 .sw-sug { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid #d6d6d6; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.18); overflow: hidden; max-height: 320px; overflow-y: auto; }
