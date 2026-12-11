@@ -236,8 +236,8 @@
         const label = two ? `<span class="w">Despliegue ${k + 1}</span><span class="n">Líder ${k + 1}</span>` : '<span class="w">Despliegue líder</span><span class="n">Despliegue</span>';
         // Despliegue repetible (no es acción épica): solo dice dónde está el líder, nunca queda «usado»
         if (L.rep) return cell(`data-lead="${p.id}" data-k="${k}"`, `rep ${on ? 'dep' : ''}`, label, on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'en base', `${who}su despliegue se puede repetir`, on);
-        return cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', label, on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'listo', on ? `${who}líder desplegado (acción épica usada)` : `${who}toca al desplegar el líder`, on);
-      }).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'usada' : 'lista', p.epic ? 'Acción épica de la base usada' : 'Toca al usar la acción épica de la base', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
+        return cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', label, on ? 'gastado' : 'listo', on ? `${who}líder desplegado: acción épica gastada (↶ si fue un error)` : `${who}toca al desplegar el líder (acción épica, una vez por partida)`, on);
+      }).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'gastada' : 'lista', p.epic ? 'Acción épica de la base gastada (↶ si fue un error)' : 'Toca al usar la acción épica de la base (una vez por partida)', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
     </div></section>`;
   }
   function midView() {
@@ -320,8 +320,11 @@
       });
       el.addEventListener('contextmenu', e => e.preventDefault());
     });
-    on('[data-lead]', b => { snap(); const p = byId(b.dataset.lead), k = Number(b.dataset.k); p.lead[k] = !p.lead[k]; buzz(8); save(); render(); });
-    on('[data-epic]', b => { snap(); const p = byId(b.dataset.epic); p.epic = !p.epic; buzz(8); save(); render(); });
+    // Las acciones épicas se gastan una vez por partida: ya gastada no se puede desmarcar (si fue un error, ↶ deshacer).
+    // Solo los líderes cuyo despliegue no es acción épica (Admiral Trench, Poe Dameron…) van y vuelven.
+    const spent = b => { buzz([20, 40, 20]); const sm = b.querySelector('small'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); if (sm) { const t = sm.innerHTML; sm.textContent = 'si fue un error: ↶'; setTimeout(() => { sm.innerHTML = t; b.classList.remove('nudge'); }, 1800); } };
+    on('[data-lead]', b => { const p = byId(b.dataset.lead), k = Number(b.dataset.k), rep = !!((p.leaders || [])[k] || {}).rep; if (p.lead[k] && !rep) return spent(b); snap(); p.lead[k] = !p.lead[k]; buzz(8); save(); render(); });
+    on('[data-epic]', b => { const p = byId(b.dataset.epic); if (p.epic) return spent(b); snap(); p.epic = true; buzz(8); save(); render(); });
     on('[data-force]', b => { snap(); const p = byId(b.dataset.force); p.force = !p.force; buzz(8); save(); render(); });
     on('[data-undo]', () => doUndo());
     on('[data-round]', () => { if (st.done) return; if (TS() && st.final) { sheet = null; newRound(); } else newRound(); });
