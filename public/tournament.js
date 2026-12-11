@@ -91,7 +91,7 @@
       body = rows.length ? `<div class="plist">${rows.map(pairRow).join('')}</div>` : '<p class="muted">No hay partidas que mostrar.</p>';
     }
     const controls = withControls ? `<div class="ctrl">${seg('view', [['table', 'Por mesa'], ['az', 'A–Z']], state.view)}
-      <input class="filter" id="flt" placeholder="Filtrar por nombre" value="${esc(state.filter)}" autocomplete="off">
+      <input class="filter" id="flt" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre" value="${esc(state.filter)}" autocomplete="off">
       ${state.view === 'table' ? `<label class="tgl"><input type="checkbox" id="pend" ${state.pendingOnly ? 'checked' : ''}> Solo pendientes</label>` : ''}</div>` : '';
     return controls + body;
   }

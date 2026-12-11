@@ -33,11 +33,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 // ---------------- Login ----------------
+// Solo mensajes conocidos: un enlace con ?err=… no puede poner texto inventado en la pantalla de acceso
+const LOGIN_ERR = { clave: 'Usuario o contraseña incorrectos.', limite: 'Demasiados intentos. Prueba en 15 minutos.' };
 r.get('/login', (req, res) => {
   const s = settings();
   send(res, html`${head('Entrar', s)}<body class="login"><form method="post" class="loginbox">
     <h1>${s.store_name}</h1><p class="muted">Gestión de torneos</p>
-    ${req.query.err ? html`<div class="flash err">${req.query.err}</div>` : ''}
+    ${LOGIN_ERR[req.query.err] ? html`<div class="flash err">${LOGIN_ERR[req.query.err]}</div>` : ''}
     <label>Usuario<input name="username" autocomplete="username" required autofocus></label>
     <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
     <input type="hidden" name="next" value="${req.query.next || '/admin'}">
@@ -46,7 +48,7 @@ r.get('/login', (req, res) => {
 
 r.post('/login', (req, res) => {
   const out = auth.login(req, res, req.body.username, req.body.password);
-  if (out.error) return res.redirect('/admin/login?err=' + encodeURIComponent(out.error));
+  if (out.error) return res.redirect('/admin/login?err=' + (/Demasiados/.test(out.error) ? 'limite' : 'clave'));
   const next = String(req.body.next || '/admin');
   res.redirect(next.startsWith('/admin') ? next : '/admin');
 });

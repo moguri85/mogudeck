@@ -367,6 +367,10 @@
       }, 450);
     });
     el.addEventListener('contextmenu', e => e.preventDefault());
+    // Teclado y lectores de pantalla (VoiceOver, TalkBack) activan el botón con un clic sin pulsación previa
+    // (al pulsar se repinta y el clic cae en el botón nuevo: por eso la marca es global)
+    el.addEventListener('pointerdown', () => { window.__lfPd = Date.now(); }, true);
+    el.addEventListener('click', () => { if (Date.now() - (window.__lfPd || 0) > 800) fn(1); });
   }
   window.addEventListener('pointerup', () => stepStop(true));
   window.addEventListener('pointercancel', () => stepStop(false));
@@ -896,6 +900,15 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resized(); });
 
   function render() {
+    try { paint(); } catch (e) {
+      // Partida casual guardada rota o de una versión vieja: se descarta en vez de dejar la pantalla rota
+      if (!CAS || room || !st) throw e;
+      console.error('Partida guardada ilegible, se descarta', e);
+      try { store.set('mt_life_casual_rota', store.get('mt_life_casual')); } catch (x) { /* nada */ }
+      st = null; saveCas(); paint();
+    }
+  }
+  function paint() {
     if (drag && drag.moved) { drag.pending = true; return; } // a mitad de arrastrar no se repinta (se perdería la flecha)
     root.classList.toggle('lf-nosigns', !signs);
     root.classList.toggle('lf-wait', waiting());

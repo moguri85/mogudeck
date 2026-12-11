@@ -110,9 +110,9 @@ r.get('/vs', (req, res) => {
   res.send(page('Cara a cara', html`<h1>Cara a cara</h1>${commTabs('')}
     <p class="muted">Elige a dos jugadores para ver todos sus enfrentamientos en la tienda: partidas de Melee y mesas de Commander.</p>
     <form class="vsform" method="get" action="/vs">
-      <span class="ppick pubpick"><input class="pub-pick" data-field="a" placeholder="Jugador 1" autocomplete="off" value="${me ? pname(me) : ''}"><input type="hidden" name="a" value="${me}"></span>
+      <span class="ppick pubpick"><input class="pub-pick" data-field="a" placeholder="Jugador 1" aria-label="Jugador 1" autocomplete="off" value="${me ? pname(me) : ''}"><input type="hidden" name="a" value="${me}"></span>
       <b class="vsx">vs</b>
-      <span class="ppick pubpick"><input class="pub-pick" data-field="b" placeholder="Jugador 2" autocomplete="off"><input type="hidden" name="b"></span>
+      <span class="ppick pubpick"><input class="pub-pick" data-field="b" placeholder="Jugador 2" aria-label="Jugador 2" autocomplete="off"><input type="hidden" name="b"></span>
       <button class="jbtn">Comparar</button></form>
     <script src="/static/ui.js"></script><script src="/static/community.js"></script>`));
 });
@@ -267,7 +267,7 @@ r.get('/cambios', (req, res) => {
       <div class="tboxes">${box('have', 'Tengo', 'Aún no has apuntado cartas para cambiar.')}${box('want', 'Busco', 'Aún no has apuntado cartas que buscas.')}</div>`
       : loginHint(req, 'Entra en tu cuenta para apuntar tus cartas y ver los cruces.')}
     <section id="todas"><h2 class="sec">Lo que tienen y buscan los demás</h2>
-      <form method="get" action="/cambios#todas" class="filters tfil"><input name="q" value="${q}" placeholder="Buscar carta"><select name="juego"><option value="">Todos los juegos</option>${K.TRADE_GAMES.map(([k, l]) => html`<option value="${k}" ${k === game ? 'selected' : ''}>${l}</option>`)}</select><button class="jbtn-outline">Buscar</button></form>
+      <form method="get" action="/cambios#todas" class="filters tfil"><input name="q" value="${q}" placeholder="Buscar carta" aria-label="Buscar carta"><select name="juego" aria-label="Juego"><option value="">Todos los juegos</option>${K.TRADE_GAMES.map(([k, l]) => html`<option value="${k}" ${k === game ? 'selected' : ''}>${l}</option>`)}</select><button class="jbtn-outline">Buscar</button></form>
       ${browse.length ? html`<div class="tbrowse">${browse.map(t => html`<div class="trow"><span class="tk ${t.kind}">${t.kind === 'have' ? 'Tiene' : 'Busca'}</span>${gchip(t.game)}<span class="tc">${t.qty > 1 ? `${t.qty}× ` : ''}${t.card}</span><span class="muted small">${t.who}</span></div>`)}</div>`
         : html`<p class="muted">${q ? `Nadie ha apuntado «${q}».` : 'Aún no hay cartas apuntadas.'}</p>`}</section>`));
 });

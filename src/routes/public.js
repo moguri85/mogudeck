@@ -189,6 +189,7 @@ r.get('/', (req, res) => {
   ].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
 
   res.send(String(publicPage('Torneos', html`
+    <h1 class="sr-only">Torneos de ${settings().store_name}</h1>
     <div class="chips gamechips"><a href="/" class="${!game ? 'on' : ''}">Todos</a>${games.map(gm => html`<a href="/?juego=${gm}" class="${game === gm ? 'on' : ''}" style="--g:${melee.gameInfo(gm).color}"><i></i>${melee.gameInfo(gm).short}</a>`)}
       ${hasCmd ? html`<a href="/?juego=commander" class="${game === 'commander' ? 'on' : ''}" style="--g:#7b5ea7"><i></i>Commander</a>` : ''}</div>
     ${live.length || cmdNow.length ? html`<section><h2 class="sec"><span class="dot-live"></span>En directo</h2><div class="ltiles">
@@ -956,7 +957,7 @@ r.get('/valor-mazo', (req, res) => {
     <div class="vgrid">
       <section class="vform">
         <div class="precon" data-precons="deck"></div>
-        <textarea id="deck" rows="16" placeholder="1 Atraxa, Praetors' Voice&#10;1 Sol Ring&#10;1 Arcane Signet&#10;…" spellcheck="false"></textarea>
+        <textarea id="deck" rows="16" aria-label="Lista del mazo" placeholder="1 Atraxa, Praetors' Voice&#10;1 Sol Ring&#10;1 Arcane Signet&#10;…" spellcheck="false"></textarea>
         <div class="vactions"><label class="jbtn-outline vfile">Subir archivo (.txt / .csv)<input type="file" id="file" accept=".txt,.csv,.dec,.dek,text/plain,text/csv" hidden></label>
           <button class="jbtn big" id="go">Calcular valor</button></div>
         <p class="small muted">Precios de Cardmarket: ${(() => { const ps = pricedb.status(); return ps.source === 'scryfall' ? html`los que publica <a href="https://scryfall.com" rel="noopener">Scryfall</a>` : html`${{ avg: 'precio medio de venta', trend: 'precio de tendencia', low: 'precio más bajo', avg7: 'media de los últimos 7 días', avg30: 'media de los últimos 30 días' }[ps.source]}, de la guía de precios diaria`; })()}. Orientativo.</p>

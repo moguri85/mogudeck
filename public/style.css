@@ -2674,3 +2674,4 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 @media (pointer: coarse) {
   body:not(.public):not(.lifep) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea), .vform textarea { font-size: 16px; }
 }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

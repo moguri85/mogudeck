@@ -88,9 +88,23 @@ app.use('/', require('./routes/comunidad').router);
 app.use('/', require('./routes/casual'));
 app.use('/', require('./routes/public'));
 
+// Página no encontrada (en vez del «Cannot GET» en inglés de Express)
+const errPage = (req, res, code, title, msg) => {
+  if (res.headersSent) return;
+  res.status(code);
+  if (!req.accepts('html') || /\.json$/.test(req.path)) return res.json({ error: msg });
+  try {
+    const { publicPage, html } = require('./views/html');
+    res.send(String(publicPage(title, html`<h1>${title}</h1><p>${msg}</p><p><a class="jbtn" href="/">Ir a los torneos</a></p>`)));
+  } catch (e) { res.send(msg); }
+};
+app.use((req, res) => errPage(req, res, 404, 'Página no encontrada', 'Esta dirección no existe o ya no está disponible.'));
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).send('Error interno');
+  // Errores del cliente (dirección mal escrita, envío demasiado grande…): no son fallos del servidor
+  const st = err instanceof URIError ? 400 : (err.status >= 400 && err.status < 500 ? err.status : 500);
+  if (st >= 500) console.error(err);
+  errPage(req, res, st, st === 413 ? 'Demasiado grande' : st >= 500 ? 'Algo ha fallado' : 'Dirección no válida',
+    st === 413 ? 'Lo que has enviado ocupa demasiado.' : st >= 500 ? 'Ha habido un error en el servidor. Prueba otra vez en un momento.' : 'Revisa el enlace: tiene algún carácter que no se entiende.');
 });
 
 auth.ensureAdmin();

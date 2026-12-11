@@ -65,6 +65,8 @@
   let st = null, undo = [], sheet = null, menu = false, wake = null;
   const bubbles = {};
   try { st = JSON.parse(store.get(KEY) || 'null'); } catch (e) { st = null; }
+  // Una partida guardada rota o de una versión vieja no puede dejar la pantalla en blanco: se descarta
+  if (!(st && typeof st === 'object' && Array.isArray(st.players) && st.players.length >= 2 && st.players.every(p => p && p.id != null && typeof p.hp === 'number'))) st = null;
 
   const TS = () => st && st.mode === 'ts';
   const alive = () => st.players.filter(p => !p.out);
@@ -82,7 +84,7 @@
 
   // ---------- Preparar ----------
   function cfg() {
-    let c = {}; try { c = JSON.parse(store.get(CFG) || '{}'); } catch (e) { c = {}; }
+    let c = {}; try { c = JSON.parse(store.get(CFG) || '{}') || {}; } catch (e) { c = {}; }
     return { mode: c.mode === 'ts' ? 'ts' : 'premier', n: [3, 4].includes(c.n) ? c.n : 4, bo3: c.bo3 !== false, names: c.names || [], hp: c.hp || [], asp: c.asp || [], base: c.base || [], lead: c.lead || [] };
   }
   function setupView() {
@@ -200,7 +202,10 @@
     for (const [k, v] of Object.entries(st.tokens)) if (v === p.id) st.tokens[k] = k === 'init' ? st.tokens[k] : null;
     if (!st.final) st.final = true;
     if (alive().length <= 1) finishTs();
-    sheet = st.done ? { kind: 'results' } : null; save(); render();
+    sheet = st.done ? { kind: 'results' } : null;
+    // Si han caído varias bases a la vez (el Disparo), se pregunta por la siguiente
+    if (!st.done) { const next = alive().find(q => q.dmg >= q.hp); if (next) check(next); }
+    save(); render();
   }
   function finishTs() { st.done = { at: Date.now(), ts: true }; }
   // Ranking de Twin Suns: más PV restantes; los eliminados, detrás (los últimos en caer, antes)
@@ -214,10 +219,11 @@
   }
   function claim(tok, pid) {
     snap(); const p = byId(pid);
+    if (sheet && sheet.kind === 'claim') sheet = null; // antes de dañar: si no, una base destruida por el Disparo no se detectaba
     st.tokens[tok] = p.id;
     if (tok === 'init') st.init = p.id;
-    if (tok === 'blast') for (const q of alive()) if (q.id !== p.id) { q.dmg += 1; check(q); }
-    sheet = sheet && sheet.kind === 'claim' ? null : sheet; buzz(12); save(); render();
+    if (tok === 'blast') for (const q of alive()) if (q.id !== p.id) { q.dmg = Math.min(q.hp, q.dmg + 1); check(q); }
+    buzz(12); save(); render();
   }
 
   // ---------- Pintar ----------
@@ -297,6 +303,14 @@
       <button class="jbtn big" data-close-menu>Cerrar</button></div></div>`;
   }
   function render() {
+    try { draw(); } catch (e) {
+      if (!st) throw e;
+      console.error('Partida guardada ilegible, se descarta', e);
+      try { store.set(KEY + '_rota', store.get(KEY)); } catch (x) { /* nada */ }
+      st = null; sheet = null; menu = false; undo = []; save(); draw();
+    }
+  }
+  function draw() {
     const onSetup = !st;
     document.body.classList.toggle('public', onSetup); document.body.classList.toggle('lifep', !onSetup);
     if (onSetup) { root.innerHTML = setupView(); bindSetup(); return; }
@@ -322,6 +336,9 @@
         step.t = setTimeout(() => { step.t = null; step.long = true; fn(5); const t0 = Date.now(); step.iv = setInterval(() => { if (Date.now() - t0 > 8000) return stop(false); if (step.fn) step.fn(5); }, 600); }, 450);
       });
       el.addEventListener('contextmenu', e => e.preventDefault());
+      // Teclado y lectores de pantalla (VoiceOver, TalkBack) activan el botón con un clic sin pulsación previa
+      el.addEventListener('pointerdown', () => { window.__swPd = Date.now(); }, true);
+      el.addEventListener('click', () => { if (Date.now() - (window.__swPd || 0) > 800) bump(Number(el.dataset.z), Number(el.dataset.d)); });
     });
     // Las acciones épicas se gastan una vez por partida: ya gastada no se puede desmarcar (si fue un error, ↶ deshacer).
     // Solo los líderes cuyo despliegue no es acción épica (Admiral Trench, Poe Dameron…) van y vuelven.

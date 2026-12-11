@@ -186,7 +186,7 @@
       body = list.length ? `<div class="podgrid">${list.map(podCard).join('')}</div>` : '<p class="muted">Nadie coincide con ese nombre.</p>';
     }
     const ctrl = controls ? `<div class="ctrl">${seg('view', [['pods', 'Por mesa'], ['az', 'A–Z']], state.view)}
-      <input class="filter" id="flt" placeholder="Filtrar por nombre" value="${esc(state.filter)}" autocomplete="off"></div>` : '';
+      <input class="filter" id="flt" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre" value="${esc(state.filter)}" autocomplete="off"></div>` : '';
     return ctrl + body;
   }
 

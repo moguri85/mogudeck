@@ -15,7 +15,7 @@ const hits = new Map();
 function slow(req) {
   const now = Date.now();
   const l = (hits.get(req.ip) || []).filter(t => now - t < 60000);
-  l.push(now); hits.set(req.ip, l);
+  l.push(now); hits.set(req.ip, l); if (hits.size > 5000) hits.clear();
   return l.length > 1500;
 }
 const fail = (res, e) => res.status(e instanceof K.CasualError ? 400 : 500).json({ error: e.message });
@@ -23,8 +23,16 @@ const qr = (req, p) => (config.basePath || '') + '/qr.svg?d=' + encodeURICompone
 const accName = id => { const a = A.get(id); return a ? people.publicName(A.personKey(a)) || A.shown(a) : '—'; };
 
 // ---------- Salas del contador ----------
+// Crear salas tiene su propio límite: cada sala ocupa sitio en la base de datos durante dos días
+const made = new Map();
+function tooManyRooms(req) {
+  const now = Date.now(), l = (made.get(req.ip) || []).filter(t => now - t < 600000);
+  l.push(now); made.set(req.ip, l);
+  if (made.size > 5000) made.clear();
+  return l.length > 60; // 60 cada 10 minutos por conexión (una tienda entera comparte la misma)
+}
 r.post('/vidas/sala', js, (req, res) => {
-  if (slow(req)) return res.status(429).json({ error: 'Espera un momento' });
+  if (slow(req) || tooManyRooms(req)) return res.status(429).json({ error: 'Espera un momento' });
   try { const x = K.createRoom(req.body.state); res.json({ ...x, url: absUrl(req, '/vidas?sala=' + x.code), qr: qr(req, '/vidas?sala=' + x.code) }); } catch (e) { fail(res, e); }
 });
 r.get('/vidas/sala/:code.json', (req, res) => {
