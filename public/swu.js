@@ -323,6 +323,33 @@
       </div>${menu ? menuView() : ''}${sheetView()}`; // las hojas, fuera de la rejilla de paneles (Safari las pintaba debajo)
     bind();
   }
+  // ---------- Arrastrar fichas ----------
+  let tokDragged = 0;
+  function tokDrag(e, el) {
+    if (st.done || sheet || menu || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const tok = el.dataset.claim, x0 = e.clientX, y0 = e.clientY;
+    let ghost = null, over = null;
+    const target = (x, y) => { const t = document.elementFromPoint(x, y); const p = t && t.closest('.sw-p'); return p && !p.classList.contains('out') ? p : null; };
+    const move = ev => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 10) return;
+        ghost = document.createElement('div'); ghost.className = `sw-tokg ${tok}`; ghost.textContent = TOKENS[tok] || 'Iniciativa'; document.body.appendChild(ghost);
+        el.classList.add('dragging'); buzz(8);
+      }
+      ev.preventDefault();
+      ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+      const p = target(ev.clientX, ev.clientY);
+      if (p !== over) { if (over) over.classList.remove('sw-drop'); over = p; if (over) { over.classList.add('sw-drop'); buzz(4); } }
+    };
+    const end = ev => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+      if (!ghost) return;
+      ghost.remove(); el.classList.remove('dragging'); tokDragged = Date.now();
+      if (over) over.classList.remove('sw-drop');
+      if (ev.type === 'pointerup' && over) claim(tok, Number(over.dataset.pid));
+    };
+    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  }
   // ---------- Toques ----------
   const step = { t: null, iv: null, fn: null, long: false };
   function stop(fire) { if (fire && step.fn && !step.long && step.t) step.fn(1); clearTimeout(step.t); clearInterval(step.iv); step.t = step.iv = step.fn = null; }
@@ -349,7 +376,10 @@
     on('[data-undo]', () => doUndo());
     on('[data-round]', () => { if (st.done) return; if (TS() && st.final) { sheet = null; newRound(); } else newRound(); });
     on('[data-round-dn]', () => { snap(); st.round = Math.max(1, st.round - 1); menu = false; save(); render(); });
+    // Las fichas (Iniciativa; en Twin Suns también Disparo y Plan) se arrastran hasta el jugador que las reclama
+    root.querySelectorAll('[data-claim]').forEach(el => el.addEventListener('pointerdown', e => tokDrag(e, el)));
     on('[data-claim]', b => {
+      if (Date.now() - tokDragged < 500) return; // acaba de soltarse arrastrando: no es un toque
       const k = b.dataset.claim;
       if (!TS()) { const o = st.players.find(p => p.id !== st.init); snap(); st.init = st.init ? o.id : null; if (!st.init) { sheet = { kind: 'claim', tok: 'init' }; } buzz(10); save(); render(); return; }
       sheet = { kind: 'claim', tok: k }; render();

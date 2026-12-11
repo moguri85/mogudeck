@@ -2680,3 +2680,10 @@ body.swup.lifep .lf-sheet { inset: 0; } /* las variables de zona segura viven en
 }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c; } /* colores de aspecto también para las hojas, que van fuera de .sw */
+/* SWU: arrastrar la Iniciativa (y en Twin Suns, Disparo y Plan) hasta un jugador */
+.sw-ctok { touch-action: none; }
+.sw-ctok.dragging { opacity: .4; }
+.sw-tokg { position: fixed; z-index: 300; transform: translate(-50%, -140%); pointer-events: none; padding: 8px 16px; border-radius: 99px; border: 2px solid #ffd76a; background: #1a1505; color: #ffd76a; font: 800 16px var(--font); box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 18px rgba(255,215,106,.45); white-space: nowrap; }
+.sw-tokg.blast { border-color: #ff8a65; color: #ff8a65; background: #1f0c07; box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 18px rgba(255,138,101,.45); }
+.sw-tokg.plan { border-color: #7fd3ff; color: #7fd3ff; background: #06141c; box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 18px rgba(127,211,255,.45); }
+.sw-p.sw-drop { box-shadow: inset 0 0 0 5px #ffd76a, 0 0 0 3px rgba(255,215,106,.55), 0 0 30px rgba(255,215,106,.5); }
