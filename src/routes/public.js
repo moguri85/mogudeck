@@ -690,11 +690,12 @@ r.get('/commander/:id', (req, res) => {
     <div class="thead ${ev.status === 'running' ? 'is-live' : ''} ${media(null, 'commander') ? '' : 'nomedia'}" style="--g:#7b5ea7">
       ${(() => { const m = media(null, 'commander'); return m ? html`<div class="thead-media ${m.cls}" style="${m.style}">${m.cls === 'art' ? html`<span>Commander</span>` : ''}</div>` : ''; })()}
       <div class="thead-info">
-        <div class="tcard-badges static"><span class="jbadge">Commander</span>${C.is2hg(ev) ? html`<span class="jbadge">Dos Cabezas</span>` : ''}${ev.status === 'running' ? html`<span class="jbadge live">● En juego</span>` : ev.status === 'finished' ? html`<span class="jbadge">Terminado</span>` : ''}</div>
+        <div class="tcard-badges static"><span class="jbadge">Commander</span>${C.is2hg(ev) ? html`<span class="jbadge">Dos Cabezas</span>` : ''}${C.isD6(ev) ? html`<span class="jbadge">Desempate 1D6</span>` : ''}${ev.status === 'running' ? html`<span class="jbadge live">● En juego</span>` : ev.status === 'finished' ? html`<span class="jbadge">Terminado</span>` : ''}</div>
         <h1>${ev.name}</h1>
         <p class="tdate">${fmtDate(ev.start_date, { weekday: 'long', month: 'long' })}</p>
         <p class="tmeta">${snap.players} jugadores · mesas de 4 y 3 · en cada mesa empieza quien aparece 1º</p>
         <p class="tmeta">Puntos: ${snap.scoringText}</p>
+        ${snap.d6 ? html`<p class="tmeta d6meta"><span class="d6die sm" aria-hidden="true">${snap.d6.crit || '?'}</span> Desempate de mesa: ${snap.d6.crit ? html`<b>${snap.d6.name}</b> (${snap.d6.help})` : 'se tira 1D6 al empezar el torneo'}</p>` : ''}
         ${ev.budget_cents || ev.bracket_max ? html`<p class="budgetline">${ev.budget_cents ? html`Mazo de máximo <b>${money(ev.budget_cents)}</b>` : ''}${ev.budget_cents && ev.bracket_max ? ' · ' : ''}${ev.bracket_max ? html`Bracket máximo <b>${ev.bracket_max === 2 ? '1-2' : ev.bracket_max}</b>` : ''} · <a href="#presupuesto">cómo se calcula</a></p>` : ''}
         <div class="thead-cta">${ev.price_cents != null && ev.status === 'setup' ? html`<span class="tcard-price big">${money(ev.price_cents)}</span>` : ''}
           ${ev.self_signup && ev.status === 'setup' ? html`<a class="jbtn big" href="#apuntarse">Inscripción</a>` : ''}
@@ -814,14 +815,14 @@ r.get(['/commander/:id/vidas', '/commander/:id/vidas-beta'], (req, res) => {
   res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><link rel="manifest" href="vidas.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep">
     <div id="life" data-id="${ev.id}"></div>
     <script>window.__LSNAP = ${json({ id: ev.id, name: ev.name, status: ev.status, round: snap.round, pods: snap.pods.map(p => ({ id: p.id, table: p.table, reported: p.reported, players: p.players.map(x => ({ id: x.id, name: x.name, deck: x.deck, seat: x.seat })) })), roster: snap.roster.map(x => ({ id: x.id, name: x.name, username: x.username, pkey: x.pkey })), pod: Number(req.query.mesa) || null })};</script>
-    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
+    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/tiebreak.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`));
 });
 // Contador de vidas casual: sin torneo ni resultados, todo se guarda en el propio aparato
 r.get(['/vidas', '/vidas-beta'], (req, res) => {
   res.send(lifeHtml(html`${head('Contador de vidas', settings(), raw('<meta name="theme-color" content="#0d0d0d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">'))}<body class="lifep lfcas">
     ${pubChrome()}<main class="pub lf-main"><div id="life"></div></main>
     <script>window.__LSNAP = ${json({ casual: true, league: feature('casual_league') })}; window.__STORE = ${json(settings().store_name || '')};</script>
-    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
+    ${req.path.endsWith('-beta') ? raw('<meta name="robots" content="noindex"><script>window.__LIFE_BETA = true;</script>') : ''}<script src="/static/lifefx.js"></script><script src="/static/tiebreak.js"></script><script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/life.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
 });
 // Contador de Star Wars: Unlimited (1 contra 1 y Twin Suns): bases, Iniciativa, la Fuerza, fichas y rondas
 r.get('/swu', (req, res) => {

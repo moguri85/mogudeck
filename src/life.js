@@ -84,7 +84,7 @@ function load(eventId, podId, create = true) {
 function view(eventId, podId) {
   const x = load(eventId, podId);
   return { version: x.version, state: x.state, reported: !!x.pod.reported, proposed: !!x.pod.proposed_at, table: x.pod.table_number, round: x.pod.rnum, auto: !!x.ev.life_auto, now: Date.now(), timerEnd: x.pod.timer_end, comboLap: x.ev.combo_lap ?? 5, comboSeat: x.state && x.state.mode === '2hg' ? Math.min(x.ev.combo_seat || 2, 2) : x.ev.combo_seat || 1, comboLabel: x.ev.combo_label || 'Combos de 3 o más cartas', turnWarn: x.ev.turn_warn ?? 5,
-    extraTurns: x.ev.extra_turns ?? 5, timeMode: x.ev.time_mode || 'lap', judge: judgeOpen(podId), canUndo: !!undoable(podId), canRedo: !!redoable(podId) };
+    extraTurns: x.ev.extra_turns ?? 5, timeMode: x.ev.time_mode || 'lap', d6: C.isD6(x.ev) ? { crit: x.ev.d6_crit || null } : null, judge: judgeOpen(podId), canUndo: !!undoable(podId), canRedo: !!redoable(podId) };
 }
 // Deshacer / rehacer: los cambios de vidas, veneno y comandante desde el último «pasar turno», y ese «pasar turno» (uno solo; más atrás no)
 const CHG = "kind IN ('life','poison','cmd','fx')";
@@ -152,7 +152,11 @@ function history(eventId, podId, limit = 300) {
     if (r.kind === 'life') txt = `${nm(r.pid)}: ${sg(r.delta)} ${Math.abs(r.delta) === 1 ? 'vida' : 'vidas'} (${r.before_v} → ${r.after_v})`;
     else if (r.kind === 'poison') txt = `${nm(r.pid)}: ${sg(r.delta)} veneno (${r.before_v} → ${r.after_v})`;
     else if (r.kind === 'cmd') txt = `${nm(r.pid)}: ${sg(r.delta)} de comandante de ${nm(Math.abs(r.from_id))}${r.from_id < 0 ? ' (2º comandante)' : ''} (${r.before_v} → ${r.after_v}; vidas ${r.life_after})`;
-    return { id: r.id, at: r.at, updated: r.updated_at, by: r.by_id ? nm(r.by_id) : '', kind: r.kind, txt, turn: r.turn_n && ['life', 'poison', 'cmd', 'kill', 'fx'].includes(r.kind) ? `Vuelta ${r.turn_n} · turno de ${nm(r.turn_pid)}` : '', undone: !!r.undone, canUndo: !!u && r.id === u.id };
+    // Vidas justo antes de este cambio (para el desempate «vidas antes del daño» de un ataque simultáneo)
+    const lb = r.kind === 'life' ? r.before_v : r.kind === 'cmd' && r.life_after != null ? r.life_after + (r.after_v - r.before_v) : null;
+    let fxLife = null;
+    if (r.kind === 'fx' && r.data) { try { fxLife = Object.fromEntries(((JSON.parse(r.data).fx || {}).changes || []).filter(c => c.life).map(c => [c.pid, c.life])); } catch (e) { fxLife = null; } }
+    return { id: r.id, at: r.at, updated: r.updated_at, by: r.by_id ? nm(r.by_id) : '', kind: r.kind, txt, pid: r.pid, lifeBefore: lb, fxLife, turn: r.turn_n && ['life', 'poison', 'cmd', 'kill', 'fx'].includes(r.kind) ? `Vuelta ${r.turn_n} · turno de ${nm(r.turn_pid)}` : '', undone: !!r.undone, canUndo: !!u && r.id === u.id };
   });
 }
 

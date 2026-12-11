@@ -109,9 +109,11 @@ function settle(id) {
       if (r.pity) {
         // Piedad acumulativa: al que le ha tocado se le quedan los vales a 0; a los demás, lo que tienen menos la participación base.
         // Si estaba fuera del sorteo, conserva lo que traía y lo que ganó jugando
-        const base = r.base == null ? 1 : r.base, now = e.excluded ? (e.inherited || 0) + (e.auto || 0) : e.wins ? 0 : Math.max(0, e.tickets - base), d = now - (e.inherited || 0);
+        // Piedad de 1 vale (Budget · 1D6): quien no se lleva sobre guarda lo que traía + 1; los tickets por victoria solo valían para este sorteo
+        const base = r.base == null ? 1 : r.base, now = r.pity === 2 ? (e.excluded ? (e.inherited || 0) : e.wins ? 0 : (e.inherited || 0) + 1)
+          : e.excluded ? (e.inherited || 0) + (e.auto || 0) : e.wins ? 0 : Math.max(0, e.tickets - base), d = now - (e.inherited || 0);
         if (d) db.prepare('INSERT INTO ticket_ledger (pkey, delta, reason, raffle_id) VALUES (?, ?, ?, ?)').run(I.resolve(e.pkey), d,
-          e.wins && !e.excluded ? `Le tocó ${r.prize || 'sobre'} en «${r.title}»: pierde sus vales` : `Vales de «${r.title}»`, id);
+          e.wins && !e.excluded ? `Le tocó ${r.prize || 'sobre'} en «${r.title}»: pierde sus vales` : r.pity === 2 ? `Sin sobre en «${r.title}»: +1 vale` : `Vales de «${r.title}»`, id);
         continue;
       }
       const used = e.excluded ? 0 : e.inherited || 0, left = e.excluded || r.save_left === 0 ? 0 : e.tickets;
@@ -133,7 +135,7 @@ function create(ref, by) {
   const id = Number(db.prepare('INSERT INTO raffles (ref, title, packs, rules, created_by, base) VALUES (?, ?, 1, ?, ?, 1)').run(ref, `Sorteo de sobres · ${s.name}`, JSON.stringify(defRules()), by || null).lastInsertRowid);
   if (/^c:/.test(ref)) { // Commander: lo que se configuró en el torneo (Inscripción, premios y sorteo)
     const c = require('./rewards').raffleCfg(require('./commander').getEvent(Number(ref.slice(2))));
-    db.prepare("UPDATE raffles SET pity = ?, packs_per = ?, base = ?, rules = ?, mode = 'keep1', inherit = ?, save_left = 1, prize = ? WHERE id = ?").run(c.pity, c.packs_per, c.base, JSON.stringify(c.rules), c.pity, c.prize, id);
+    db.prepare("UPDATE raffles SET pity = ?, packs_per = ?, base = ?, rules = ?, mode = 'keep1', inherit = ?, save_left = 1, prize = ? WHERE id = ?").run(c.pity, c.packs_per, c.base, JSON.stringify(c.rules), c.pity ? 1 : 0, c.prize, id);
     recalc(id); return id;
   }
   if (require('./db').settings().raffle_default === 'pity') return applyPity(id), id;
@@ -176,7 +178,7 @@ function saveConfig(id, body) {
     : { on: !!body[`r_${k}`], n: Math.max(0, Math.min(20, Number(body[`n_${k}`]) || 1)) };
   const packs = Math.max(1, Math.min(200, Number(body.packs) || 1));
   const base = Math.max(0, Math.min(20, body.base === '' || body.base == null ? 1 : Number(body.base) || 0));
-  const pity = body.pity ? 1 : 0, mode = pity ? 'keep1' : body.mode === 'remove' ? 'remove' : 'keep1';
+  const pity = body.pity ? (body.pity_one ? 2 : 1) : 0, mode = pity ? 'keep1' : body.mode === 'remove' ? 'remove' : 'keep1';
   const per = body.packs_auto ? Math.max(1, Math.min(20, Number(body.packs_per) || 2)) : 0;
   db.prepare('UPDATE raffles SET packs = ?, prize = ?, rules = ?, mode = ?, base = ?, inherit = ?, save_left = ?, pity = ?, packs_per = ? WHERE id = ?').run(packs, String(body.prize || '').trim().slice(0, 60) || null, JSON.stringify(rules), mode, base, pity || body.inherit ? 1 : 0, pity || body.save_left ? 1 : 0, pity, per, id);
   if (body.def !== undefined) require('./db').setSetting('raffle_default', body.def ? 'pity' : '');

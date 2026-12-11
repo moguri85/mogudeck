@@ -85,6 +85,7 @@ function rewardsFields(ev) {
     <label>Sobres del sorteo: 1 por cada…<select name="rw_packs_per">${[1, 2, 3, 4, 5, 6, 8, 10].map(x => html`<option value="${x}" ${rw.packs_per === x ? 'selected' : ''}>${x === 1 ? '1 persona inscrita' : `${x} personas inscritas`}</option>`)}</select></label>
     <label>Qué se sortea<input name="rw_raffle_prize" value="${rw.raffle_prize}" maxlength="80" placeholder="sobre de expansión pasada"></label>
     <label class="check-inline full"><input type="checkbox" name="rw_pity" value="1" ${rw.pity ? 'checked' : ''}> <span><b>Piedad Acumulativa</b>: todos parten con 1 participación más sus vales; si no les toca, los vales pasan al siguiente torneo (si no vienen, no se gastan); si les toca, los pierden y vuelven a 1.</span></label>
+    <label class="check-inline full"><input type="checkbox" name="rw_pity_one" value="1" ${rw.pity_one ? 'checked' : ''}> <span>…de <b>1 vale por torneo</b> (Budget · 1D6): los tickets por victoria solo valen para ese sorteo; quien no se lleva sobre guarda 1 vale más para el siguiente.</span></label>
     <label class="full">Otros premios o notas (opcional)<textarea name="rw_extra" rows="2" maxlength="1000" placeholder="p. ej. Premio a la pareja ganadora: 2 sobres cada uno">${rw.extra}</textarea></label>
     <label class="check-inline full"><input type="checkbox" name="rw_default" value="1"> Usar esto en los torneos nuevos</label>
     <small class="muted full">Sale en la página pública como «Inscripción y premios». El sorteo se crea con esto desde el panel del torneo (Sorteo de sobres).</small></fieldset>`;
@@ -95,12 +96,17 @@ function eventForm(ev, action) {
   const sel = (v, opts) => opts.map(([k, l]) => html`<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`);
   const dt = ev.start_date ? new Date(ev.start_date) : null;
   const local = dt ? new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
-  const fmt = ev.format === '2hg' ? '2hg' : 'ffa';
-  return html`<form method="post" action="${action}" class="grid2 cmdform" data-fmt="${fmt}">
+  const fmt = ev.format === '2hg' ? '2hg' : 'ffa', rs = ev.ruleset === 'd6' ? 'd6' : 'jupiter';
+  return html`<form method="post" action="${action}" class="grid2 cmdform" data-fmt="${fmt}" data-rs="${rs}" data-new="${ev.id ? '' : '1'}">
     <fieldset class="full fmtpick"><legend>Modalidad</legend>
       <label class="fmtopt"><input type="radio" name="format" value="ffa" ${fmt === 'ffa' ? 'checked' : ''}><span><b>Todos contra todos</b><small>Mesas de 4 y 3, cada uno por su cuenta.</small></span></label>
       <label class="fmtopt"><input type="radio" name="format" value="2hg" ${fmt === '2hg' ? 'checked' : ''}><span><b>Gigante de Dos Cabezas</b><small>Por parejas: dos parejas por mesa, 60 vidas y veneno compartidos, 31 de daño de comandante a la pareja, turnos por pareja. La pareja lleva mazos distintos.</small></span></label>
       ${ev.id && C.rounds(ev.id).length ? html`<small class="warn full">El torneo ya tiene rondas: cambiar la modalidad ahora puede descuadrar la clasificación.</small>` : ''}
+    </fieldset>
+    <fieldset class="full fmtpick ffa-only"><legend>Reglamento de mesa</legend>
+      <label class="fmtopt"><input type="radio" name="ruleset" value="jupiter" ${rs === 'jupiter' ? 'checked' : ''}><span><b>Júpiter</b><small>El de siempre: al acabar el tiempo se termina la vuelta y muerte súbita; combos limitados hasta un turno.</small></span></label>
+      <label class="fmtopt"><input type="radio" name="ruleset" value="d6" ${rs === 'd6' ? 'checked' : ''}><span><b>Budget · desempate 1D6</b><small>Al empezar el torneo se tira 1D6 y ese criterio decide los puestos cuando alguien elimina a varios a la vez o se acaba el tiempo (tras el turno en curso) con varios vivos. Si siguen empatados, otro dado solo entre ellos. Combos de 1 sola iteración, sin victorias ni derrotas alternativas, Piedad de 1 vale por torneo.</small></span></label>
+      <small class="muted full rs-d6">Al elegirlo en un torneo nuevo se rellenan los valores de sus bases (70 €, 3 rondas de 60 minutos, 7 € de inscripción, 1 sobre por jugador y 1 por cada 2 en el sorteo): revísalos antes de guardar.</small>
     </fieldset>
     <label>Nombre<input name="name" value="${ev.name || ''}" required placeholder="Commander de los viernes"></label>
     <label>Fecha y hora<input type="datetime-local" name="start_date" value="${local}"></label>
@@ -158,7 +164,7 @@ function eventForm(ev, action) {
       <p class="small muted hg-only">En Dos Cabezas: 60 vidas por pareja, veneno compartido (60 elimina) y 31 de daño de comandante de un mismo comandante (compartido por la pareja) la elimina.</p>
       <label class="ffa-only">Vidas iniciales<select name="life_start">${[40, 30, 25, 20].map(n => html`<option value="${n}" ${(ev.life_start || 40) === n ? 'selected' : ''}>${n}</option>`)}</select></label>
       <label class="check-inline"><input type="checkbox" name="life_auto" value="1" ${ev.life_auto ? 'checked' : ''}> Los resultados del contador se anotan solos, sin confirmarlos la tienda</label>
-      <label>Al acabar el tiempo de ronda<select name="time_mode"><option value="lap" ${(ev.time_mode || 'lap') === 'lap' ? 'selected' : ''}>Se termina la vuelta y muerte súbita</option><option value="extra" ${ev.time_mode === 'extra' ? 'selected' : ''}>Turnos extra</option></select></label>
+      <label>Al acabar el tiempo de ronda<select name="time_mode"><option value="lap" ${(ev.time_mode || 'lap') === 'lap' ? 'selected' : ''}>Se termina la vuelta y muerte súbita</option><option value="extra" ${ev.time_mode === 'extra' ? 'selected' : ''}>Turnos extra</option><option value="d6" ${ev.time_mode === 'd6' ? 'selected' : ''}>Se termina el turno en curso y desempate 1D6</option></select></label>
       <label>Turnos extra (si se eligen)<select name="extra_turns">${[[5, '5 turnos'], [3, '3 turnos'], [4, '4 turnos'], [6, '6 turnos'], [0, 'No contar']].map(([n, t]) => html`<option value="${n}" ${(ev.extra_turns ?? 5) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
       <label>Avisar de un turno largo<select name="turn_warn">${[[5, 'A los 5 minutos'], [3, 'A los 3 minutos'], [4, 'A los 4 minutos'], [6, 'A los 6 minutos'], [8, 'A los 8 minutos'], [10, 'A los 10 minutos'], [0, 'No avisar']].map(([n, t]) => html`<option value="${n}" ${(ev.turn_warn ?? 5) === n ? 'selected' : ''}>${t}</option>`)}</select></label>
       <label>Qué combos se limitan (lo que verán en el contador)<input name="combo_label" maxlength="60" value="${ev.combo_label || 'Combos de 3 o más cartas'}"></label>
@@ -171,7 +177,16 @@ function eventForm(ev, action) {
     <label class="full">Información para la página pública (reglas, horario…)<textarea name="info" rows="6" class="rich">${ev.info || ''}</textarea></label>
     ${ev.id ? require('../views/html').calTextButton(`c:${ev.id}`) : ''}
     <div class="full"><button class="btn">Guardar</button></div></form>
-    <script>(function(){var fm=document.currentScript.previousElementSibling;fm.querySelectorAll('[name=format]').forEach(function(r){r.onchange=function(){fm.dataset.fmt=r.value}})})();</script>
+    <script>(function(){var fm=document.currentScript.previousElementSibling;fm.querySelectorAll('[name=format]').forEach(function(r){r.onchange=function(){fm.dataset.fmt=r.value}});
+      // Reglamento Budget · 1D6: en un torneo nuevo rellena lo de sus bases (se puede cambiar antes de guardar)
+      function set(n,v){var e=fm.querySelector('[name='+n+']');if(!e)return;if(e.type==='checkbox')e.checked=!!v;else e.value=v;if(e.dispatchEvent)e.dispatchEvent(new Event('change',{bubbles:true}))}
+      fm.querySelectorAll('[name=ruleset]').forEach(function(r){r.onchange=function(){fm.dataset.rs=r.value;
+        var d6=r.value==='d6';set('time_mode',d6?'d6':'lap');set('combo_lap',d6?'0':'5');set('combo_label',d6?'Combos: 1 sola iteración':'Combos de 3 o más cartas');
+        if(!fm.dataset.new)return;
+        if(d6){set('budget','70');set('legal_check',1);set('rounds_planned','3');set('round_minutes','60');set('price','7');set('scoring','places');
+          set('rw_part_prize','1 sobre de la expansión disponible que elijas (máx. 7 €)');set('rw_part_vales','0');set('rw_win_vales','1');set('rw_packs_per','2');set('rw_raffle',1);set('rw_pity',1);set('rw_pity_one',1);
+          var n=fm.querySelector('[name=name]');if(n&&!n.value)n.value='Commander Budget 70 €'}
+        else set('rw_pity_one',0)}})})();</script>
     <script>(function(){var f=document.currentScript.previousElementSibling.previousElementSibling.querySelector('[data-scoring]');if(!f)return;
       var mode=f.querySelector('[data-mode]');function show(){f.dataset.mode=mode.value}mode.onchange=show;show();
       f.querySelector('[data-preset]').onchange=function(){var v=this.value.split('|');if(!v[0])return;mode.value=v[0];
@@ -195,7 +210,8 @@ function saveLife(id, b) {
   db.prepare('UPDATE cmd_events SET format = ?, pts_2hg_win = ? WHERE id = ?').run(b.format === '2hg' ? '2hg' : 'ffa', ptsN(b.pts_2hg_win, 3), id);
   db.prepare('UPDATE cmd_events SET avoid_regulars = ?, balance_bracket = ? WHERE id = ?').run(b.avoid_regulars ? 1 : 0, b.balance_bracket ? 1 : 0, id);
   db.prepare('UPDATE cmd_events SET extra_turns = ? WHERE id = ?').run(b.extra_turns == null ? 5 : Math.min(Math.max(Number(b.extra_turns) || 0, 0), 10), id);
-  db.prepare('UPDATE cmd_events SET time_mode = ? WHERE id = ?').run(b.time_mode === 'extra' ? 'extra' : 'lap', id);
+  db.prepare('UPDATE cmd_events SET time_mode = ? WHERE id = ?').run(['extra', 'd6'].includes(b.time_mode) ? b.time_mode : 'lap', id);
+  if (b.ruleset !== undefined) db.prepare('UPDATE cmd_events SET ruleset = ? WHERE id = ?').run(b.ruleset === 'd6' ? 'd6' : 'jupiter', id);
   db.prepare('UPDATE cmd_events SET combo_seat = ?, combo_label = ? WHERE id = ?').run(b.format === '2hg' ? (Number(b.combo_seat_2hg) === 1 ? 1 : 2) : Math.min(Math.max(Number(b.combo_seat) || 1, 1), 6), String(b.combo_label || '').trim().slice(0, 60) || null, id);
   db.prepare('UPDATE cmd_events SET life_auto = ?, life_start = ?, combo_lap = ?, turn_warn = ? WHERE id = ?').run(b.life_auto ? 1 : 0, [20, 25, 30, 40].includes(Number(b.life_start)) ? Number(b.life_start) : 40, b.combo_lap == null ? 5 : Math.min(Math.max(Number(b.combo_lap) || 0, 0), 20), b.turn_warn == null ? 5 : Math.min(Math.max(Number(b.turn_warn) || 0, 0), 30), id);
 }
@@ -267,6 +283,25 @@ r.post('/', (req, res) => {
   saveLife(id, req.body);
   require('../rewards').save(id, req.body);
   back(res, `/admin/commander/${id}`, 'Evento creado');
+});
+
+// ---------- Dado del desempate (reglamento Budget · 1D6) ----------
+function d6Panel(ev, swissDone) {
+  const C6 = require('../../public/tiebreak').CRIT, c = ev.d6_crit ? C6[ev.d6_crit] : null;
+  return html`<section class="panel d6panel ${c ? 'okp' : 'warnp'}" id="dado"><h2>Desempate de mesa · 1D6</h2>
+    ${c ? html`<div class="d6row"><span class="d6die" aria-hidden="true">${ev.d6_crit}</span><div><b>${c.name}</b><small>${c.help}</small></div></div>
+      <p class="small muted">Se usa cuando alguien elimina a varios a la vez o se acaba el tiempo con varios vivos. Si siguen empatados, el contador tira otro dado (otro criterio) solo entre ellos. Sale en la página pública y en el contador de cada mesa.</p>
+      ${!swissDone ? html`<form method="post" action="${base(ev)}/d6" class="inline" onsubmit="return confirm('¿Volver a tirar el dado del desempate?')"><button class="btn ghost small">Volver a tirar</button></form>` : ''}`
+    : html`<p>Aún no se ha tirado el dado. Tíralo al empezar el evento, delante de los jugadores (si no, se tira solo al emparejar la ronda 1).</p>
+      <form method="post" action="${base(ev)}/d6" class="inline"><button class="btn">🎲 Tirar 1D6</button></form>`}
+    <details class="small"><summary>Los 6 criterios</summary><ol class="d6list">${Object.values(C6).map(x => html`<li><b>${x.name}</b>: ${x.help}</li>`)}</ol></details></section>`;
+}
+r.post('/:id/d6', (req, res) => {
+  const ev = loadEv(req, res); if (!ev) return;
+  if (!C.isD6(ev)) return back(res, base(ev), 'Este torneo no usa el desempate 1D6', true);
+  if (ev.d6_crit && C.rounds(ev.id).some(x => x.kind === 'swiss')) return back(res, base(ev), 'El dado ya se tiró y el torneo ha empezado', true);
+  const n = C.rollD6(ev.id);
+  back(res, `${base(ev)}#dado`, `Dado del desempate: ${n} · ${require('../../public/tiebreak').CRIT[n].name}`);
 });
 
 // ---------- Panel del evento ----------
@@ -401,7 +436,7 @@ r.get('/:id', (req, res) => {
   const savedPod = req.query.guardada ? db.prepare(`SELECT pd.id, pd.table_number AS table_no FROM cmd_pods pd JOIN cmd_rounds r ON r.id = pd.round_id WHERE pd.id = ? AND r.event_id = ? AND pd.reported = 1`).get(Number(req.query.guardada), ev.id) : null;
   send(res, adminPage(req, ev.name, html`
     ${savedPod ? html`<form method="post" action="${base(ev)}/mesa/${savedPod.id}" class="undo-toast" role="status"><span>Resultado guardado · mesa ${savedPod.table_no}</span><button name="result" value="clear">Deshacer</button><a href="${base(ev)}" aria-label="Cerrar">×</a></form>` : ''}
-    <p><span class="badge" style="--g:#7b5ea7">Commander</span>${two ? html` <span class="badge" style="--g:#3369e8">Dos Cabezas</span>` : ''} <span class="status ${ev.status === 'running' ? 'live' : ''}">${statusLabel}</span>
+    <p><span class="badge" style="--g:#7b5ea7">Commander</span>${two ? html` <span class="badge" style="--g:#3369e8">Dos Cabezas</span>` : ''}${C.isD6(ev) ? html` <a class="badge" style="--g:#111" href="#dado">Desempate 1D6${ev.d6_crit ? ` · ${ev.d6_crit}` : ''}</a>` : ''} <span class="status ${ev.status === 'running' ? 'live' : ''}">${statusLabel}</span>
       · ${fmtDate(ev.start_date)} ${ev.price_cents != null ? html`· ${money(ev.price_cents)}` : ''}
       ${(() => { try { const l = db.prepare("SELECT name, ext_url FROM tournaments WHERE source = 'eventlink' AND linked_ref = ?").get(`c:${ev.id}`); return l ? html` · ↔ unido a EventLink: <a href="${l.ext_url}" target="_blank" rel="noopener">${l.name} ↗</a>` : ''; } catch (e) { return ''; } })()}</p>
     <div class="stats">
@@ -435,6 +470,7 @@ r.get('/:id', (req, res) => {
         <button class="btn ghost small">Recalcular todos los mazos con precios de hoy</button></form>` : ''}
       <p class="small muted">Los jugadores validan su mazo en <a href="/valor-mazo?evento=${ev.id}" target="_blank">/valor-mazo?evento=${ev.id}</a>. También puedes pegar la lista tú desde «ver mazo».
         No cuentan las tierras básicas. ${ev.budget_ex_commander ? 'No cuenta el comandante. ' : ''}${ev.budget_lock ? 'Se cierra al empezar.' : ''}</p></section>` : ''}
+    ${C.isD6(ev) ? d6Panel(ev, swissDone) : ''}
     ${ev.rounds_planned > maxR && ev.status !== 'finished' ? html`<div class="flash">Previstas ${ev.rounds_planned} rondas, pero con estos jugadores el suizo da como máximo ${maxR}: se jugarán ${maxR}.</div>` : ''}
     ${canPair && swissOver ? html`<div class="flash">Suizo completado (${limit} rondas). ${ev.final_top4 ? 'Crea la mesa final o termina el torneo.' : 'Ya puedes terminar el torneo.'}</div>` : ''}
     ${two ? teamsPanel(ev) : ''}
@@ -809,9 +845,11 @@ r.post('/:id/emparejar', async (req, res) => {
     return back(res, base(ev), `Antes de empezar: ${[bc.overBudget.length ? `${bc.overBudget.length} mazos por encima del presupuesto` : '', bc.overBracket.length ? `${bc.overBracket.length} por encima del bracket` : '', bc.illegal.length ? `${bc.illegal.length} no legales` : '', bc.missing.length ? `${bc.missing.length} sin validar` : ''].filter(Boolean).join(', ')}. Revísalo o marca «Emparejar aunque…».`, true);
   }
   try {
+    // Reglamento 1D6: si nadie ha tirado el dado del desempate, se tira al empezar
+    const rolled = C.isD6(ev) && !ev.d6_crit ? C.rollD6(ev.id) : null;
     const out = C.pairNextRound(ev.id);
     await notifyRound(req, C.getEvent(ev.id));
-    back(res, base(ev), `Ronda ${out.round}: ${out.pods} mesas${out.bye ? ` · descansa ${out.bye}` : ''}${out.repeats ? ` (${out.repeats} parejas repiten rival: se prioriza juntar por puntos)` : ', sin repetir rivales'}`);
+    back(res, base(ev), `${rolled ? `Dado del desempate: ${rolled} · ${require('../../public/tiebreak').CRIT[rolled].name}. ` : ''}Ronda ${out.round}: ${out.pods} mesas${out.bye ? ` · descansa ${out.bye}` : ''}${out.repeats ? ` (${out.repeats} parejas repiten rival: se prioriza juntar por puntos)` : ', sin repetir rivales'}`);
   } catch (e) { back(res, base(ev), e.message, true); }
 });
 

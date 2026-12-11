@@ -112,6 +112,11 @@ addColumn('cmd_events', 'format', "TEXT DEFAULT 'ffa'");
 addColumn('cmd_events', 'pts_2hg_win', 'INTEGER DEFAULT 3');
 addColumn('cmd_players', 'mate_id', 'INTEGER');   // su pareja en Dos Cabezas (las dos fichas se apuntan la una a la otra)
 addColumn('cmd_players', 'mate_wish', 'TEXT');    // con quién dice que viene al apuntarse
+// Reglamento de mesa: 'jupiter' (el de la tienda) o 'd6' (Budget · desempate 1D6: al empezar se tira 1D6 y ese criterio
+// decide los puestos cuando alguien elimina a varios a la vez o se acaba el tiempo con varios vivos)
+addColumn('cmd_events', 'ruleset', "TEXT DEFAULT 'jupiter'");
+addColumn('cmd_events', 'd6_crit', 'INTEGER');
+addColumn('cmd_events', 'd6_at', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS cmd_activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, player_id INTEGER, action TEXT, detail TEXT, ip TEXT, ua TEXT, at TEXT DEFAULT (datetime('now'))
 )`);
@@ -213,6 +218,18 @@ function roundComplete(roundId) {
 
 // ---------- Gigante de Dos Cabezas ----------
 const is2hg = ev => !!ev && ev.format === '2hg';
+// Reglamento con desempate 1D6 (solo todos contra todos)
+const isD6 = ev => !!ev && ev.ruleset === 'd6' && !is2hg(ev);
+function rollD6(eventId) {
+  const n = require('../public/tiebreak').roll();
+  db.prepare("UPDATE cmd_events SET d6_crit = ?, d6_at = datetime('now') WHERE id = ?").run(n, eventId);
+  return n;
+}
+function d6Info(ev) {
+  if (!isD6(ev)) return null;
+  const C6 = require('../public/tiebreak').CRIT, c = ev.d6_crit && C6[ev.d6_crit];
+  return { crit: ev.d6_crit || null, name: c ? c.name : null, help: c ? c.help : null, at: ev.d6_at || null };
+}
 const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^@/, '').replace(/\s+/g, ' ').trim();
 const sameDeck = (a, b) => !!a && !!b && normName(a) === normName(b);
 const teamName = (a, b) => `${pubName(a)} y ${pubName(b)}`;
@@ -752,6 +769,7 @@ function snapshot(eventId) {
   return {
     id: ev.id, kind: 'commander', name: ev.name, status: ev.status, scoring: ev.scoring === 'places' ? 'places' : 'size', scoringText: scoringText(ev),
     pts: { win4: ev.pts_win4 ?? 4, win3: ev.pts_win3 ?? 3, loss: ev.pts_loss ?? 0, draw: ev.draw_points ?? 1, places: placesList(ev) }, startDate: ev.start_date, selfReport: !!ev.self_report, budget: ev.budget_cents, bracketMax: ev.bracket_max || null, legalCheck: !!ev.legal_check, budgetExBasics: true, budgetExCommander: !!ev.budget_ex_commander, deckLocked: deckLocked(ev),
+    ruleset: isD6(ev) ? 'd6' : 'jupiter', d6: d6Info(ev),
     format: two ? '2hg' : 'ffa', teams: two ? teamsOf(eventId).teams.map(t => ({ key: t.key, ids: t.ids, name: t.name })) : null,
     round: last ? last.number : 0, roundKind: last ? last.kind : null, roundsPlanned: roundLimit(eventId),
     timerEnd: last && ev.status !== 'finished' ? last.timer_end : null,
@@ -807,8 +825,12 @@ function setDeckValue(eventId, playerId, result, listText) {
   const { budgetValue } = require('./deckvalue');
   const counted = budgetValue(result, { exCommander: !!ev.budget_ex_commander });
   const br = result.bracket || null;
+  // Reglamento Budget · 1D6: sin cartas de victoria o derrota alternativa
+  if (isD6(ev) && result.legality && (result.altWin || []).length) {
+    result = { ...result, legality: { ...result.legality, ok: false, problems: [...(result.legality.problems || []), { k: 'altwin', msg: `Victoria o derrota alternativa, prohibidas en este torneo: ${result.altWin.join(', ')}` }] } };
+  }
   const detail = { total: result.total, counted, cards: result.cards, commander: result.commander, missing: result.missing, noPrice: result.noPrice,
-    legality: result.legality || null,
+    legality: result.legality || null, altWin: result.altWin || [],
     bracket: br ? { n: br.n, unknown: !!br.unknown, error: br.error || null, maybeOne: br.maybeOne, reasons: br.reasons, gc: br.gc, mld: br.mld, et: br.et, combos: br.combos, tutors: br.tutors, source: br.source } : null,
     commanderHow: result.commanderHow || null, commanderSure: result.commanderSure !== false, notes: result.notes || [],
     lines: result.lines.map(l => ({ q: l.qty, n: l.name, s: l.set, u: l.unit, t: l.total, c: l.commander ? 1 : 0 })), at: result.at };
@@ -855,6 +877,9 @@ function duplicateEvent(eventId, withPlayers) {
         ev.price_cents, ev.public, ev.info, ev.self_report, ev.budget_cents, ev.budget_ex_basics, ev.budget_ex_commander, ev.budget_lock,
         ev.scoring, ev.pts_win4, ev.pts_win3, ev.pts_loss, ev.pts_places, ev.bracket_max, ev.legal_check).lastInsertRowid;
     db.prepare('UPDATE cmd_events SET format = ?, pts_2hg_win = ? WHERE id = ?').run(ev.format || 'ffa', ev.pts_2hg_win ?? 3, id);
+    // Reglamento, contador y premios también (el dado del desempate se vuelve a tirar en el torneo nuevo)
+    db.prepare(`UPDATE cmd_events SET ruleset = ?, time_mode = ?, combo_lap = ?, combo_seat = ?, combo_label = ?, life_start = ?, extra_turns = ?, turn_warn = ?, life_auto = ?, rewards = ? WHERE id = ?`)
+      .run(ev.ruleset || 'jupiter', ev.time_mode ?? null, ev.combo_lap ?? 5, ev.combo_seat ?? null, ev.combo_label ?? null, ev.life_start ?? 40, ev.extra_turns ?? 5, ev.turn_warn ?? 5, ev.life_auto ?? 0, ev.rewards ?? null, id);
     if (withPlayers) {
       db.prepare(`INSERT INTO cmd_players (event_id, name, username, user_key, deck, person_key)
         SELECT ?, name, username, user_key, deck, person_key FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL`).run(id, eventId);
@@ -1063,6 +1088,7 @@ function dropAbsent(eventId) {
 }
 
 module.exports = {
+  isD6, rollD6, d6Info,
   tvEvents,
   checkinCode, setCheckin, checkinStats, dropAbsent,
   cardMeta, pointsFor, scoringText, placesList, waitlisted, signup, withdraw, promoteWaitlist, entryOf, SignupError, activeCount, setPaid, paymentStats,

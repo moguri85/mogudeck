@@ -307,10 +307,10 @@
     render();
     return Promise.resolve();
   }
-  const casInfo = () => ({ comboLap: (st && st.combo) || 0, comboSeat: st && st.mode === '2hg' ? 2 : 3, comboLabel: 'Combos de 3 o más cartas', turnWarn: 0 });
+  const casInfo = () => ({ comboLap: (st && st.combo) || 0, comboSeat: st && st.mode === '2hg' ? 2 : 3, comboLabel: 'Combos de 3 o más cartas', turnWarn: 0, d6: st && st.d6 ? { crit: st.d6.crit } : null });
   function setupCfg() {
     let c = {}; try { c = JSON.parse(store.get('mt_life_casual_cfg') || '{}') || {}; } catch (e) { c = {}; }
-    return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa' };
+    return { n: c.n || 4, start: c.start || 40, names: c.names || [], cmds: c.cmds || [], combo: !!c.combo, mode: c.mode === '2hg' ? '2hg' : 'ffa', rules: c.rules === 'd6' ? 'd6' : 'std' };
   }
   // Magic | Star Wars arriba de la pantalla de preparar (se recuerda en este aparato)
   const gameSwitch = g => `<nav class="lf-game" aria-label="Juego"><a href="vidas" class="${g === 'mtg' ? 'on' : ''}" ${g === 'mtg' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Magic</a><a href="swu" class="${g === 'swu' ? 'on' : ''}" ${g === 'swu' ? 'aria-current="page"' : ''} onclick="try{localStorage.setItem('mt_counter_game','swu')}catch(e){}">Star Wars: Unlimited</a></nav>`;
@@ -327,6 +327,8 @@
           <span class="lf-team" aria-hidden="true">${i < 2 ? 'Pareja 1' : 'Pareja 2'}</span><input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="24" aria-label="Nombre del jugador ${i + 1}">
           <div class="lf-cp" data-cmd-pick data-name="cmd${i}" data-value="${esc(c.cmds[i] || '')}"></div>
           <p class="lf-cerr" data-cerr="${i}" hidden></p></div>`).join('')}</div>
+        <fieldset class="lf-seg lf-ffa lf-rules"><legend>Desempate</legend><label><input type="radio" name="rules" value="std" ${c.rules !== 'd6' ? 'checked' : ''}><b>Normal</b></label><label><input type="radio" name="rules" value="d6" ${c.rules === 'd6' ? 'checked' : ''}><b>1D6 (Budget)</b></label></fieldset>
+        <p class="lf-note lf-d6note">Desempate 1D6: al empezar se tira un dado y ese criterio (turno, vidas, daño de comandante hecho o recibido, permanentes o fuentes de maná) ordena a los que caen a la vez o siguen vivos al acabar el tiempo.</p>
         <label class="lf-chk"><input type="checkbox" name="combo" ${c.combo ? 'checked' : ''}><span>Avisar de cuándo valen los combos de 3 o más cartas (desde el turno 5 del 3º jugador)</span></label>
         ${room ? `<p class="lf-note">Estás en la sala <b>${esc(room)}</b>: la partida nueva la verán todos los móviles de la sala.</p>` : `<label class="lf-chk"><input type="checkbox" name="share"><span>Compartir con otros móviles (te da un código para que cada uno lleve sus vidas en su móvil)</span></label>`}
         <button class="jbtn big">Empezar partida</button>
@@ -394,7 +396,7 @@
   // Combos de 2 cartas: prohibidos antes de la vuelta que diga el torneo (normalmente la 6)
   // Ejemplo: turno 5 del 3º jugador → en la vuelta 5 el 1º y el 2º aún no, el 3º y siguientes ya sí; desde la vuelta 6, todos
   const comboRule = () => `${info.comboLabel || 'Combos'}: desde el turno ${info.comboLap}${(info.comboSeat || 1) > 1 ? (TWO() ? ` de la ${info.comboSeat}ª pareja` : ` del ${info.comboSeat}º jugador`) : ''}`;
-  const comboTag = () => { const c = info.comboLap, k = info.comboSeat || 1; if (!c || !st.turn) return '';
+  const comboTag = () => { const c = info.comboLap, k = info.comboSeat || 1; if (!c && D6() && st.turn) return '<span class="lf-combo" title="Cualquier combo se resuelve una sola vez">Combos: 1 iteración</span>'; if (!c || !st.turn) return '';
     const l = st.turn.lap || 1, pos = (st.turn.played || [st.turn.pid]).length;
     const ok = l > c || (l === c && pos >= k);
     return ok ? `<span class="lf-combo ok" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: sí</span>` : `<span class="lf-combo no" title="${esc(comboRule())}">${esc(info.comboLabel || 'Combos')}: desde T${c}${k > 1 ? (TWO() ? ` de la ${k}ª` : ` del ${k}º`) : ''}</span>`; };
@@ -535,7 +537,7 @@
       <div class="lf-in">
         <header><span class="lf-nm"><button class="lf-nmb" data-pmenu="${p.id}" data-qrot="${rotd ? 1 : 0}" aria-label="Opciones de ${esc(p.name)}"><b>${esc(p.name)}</b><i class="lf-more" aria-hidden="true">⋯</i></button>${TWO() ? `<small class="lf-mate">con ${esc(matesOf(p).map(q => q.name).join(', '))}</small>` : ''}${taxBtn(p)}</span>${myTurn ? `<span class="lf-tts"><span class="lf-tt ${slowT() ? 'slow' : ''}">Vuelta ${st.turn.lap || 1} · <time data-tt>${mmss(turnMs())}</time></span>${comboTag()}${otTag()}</span>` : p.deck ? `<small>${esc(p.deck)}</small>` : ''}${tagsView(p, rotd)}${tokensOf(p)}</header>
         ${p.out ? `<div class="lf-out"><b>Eliminado</b><span>${p.killer ? `por ${nm(p.killer)}` : esc(HOW[p.how] || '')}</span>${!st.done && mine() ? `<button data-revive="${p.id}">Deshacer</button>` : ''}</div>`
-        : isDead ? `<div class="lf-kill"><b>¿Quién ha eliminado a ${esc(TWO() ? teamLabel(p) : p.name)}?</b><div>${(() => { const sug = st.lastHit && st.lastHit[p.id]; return [...others].sort((a, b) => (b.id === sug) - (a.id === sug)).map(o => `<button data-kill="${p.id}" data-by="${o.id}" class="${o.id === sug ? 'sug' : ''}">${esc(o.name)}${o.id === sug ? ' <small>último daño</small>' : ''}</button>`).join(''); })()}
+        : isDead ? `<div class="lf-kill">${d6c() && mine() && pendingDead().length >= 2 ? `<button class="hot lf-tbsim" data-tbopen="sim">Han caído ${pendingDead().length} a la vez: desempate 1D6</button>` : ''}<b>¿Quién ha eliminado a ${esc(TWO() ? teamLabel(p) : p.name)}?</b><div>${(() => { const sug = st.lastHit && st.lastHit[p.id]; return [...others].sort((a, b) => (b.id === sug) - (a.id === sug)).map(o => `<button data-kill="${p.id}" data-by="${o.id}" class="${o.id === sug ? 'sug' : ''}">${esc(o.name)}${o.id === sug ? ' <small>último daño</small>' : ''}</button>`).join(''); })()}
             <button data-kill="${p.id}" data-by="" class="ghost">Se rinde</button></div><button data-alive="${p.id}" class="link">Aún sigue vivo</button></div>`
         : st.sudden ? `<div class="lf-sudden"><span>¿Quién le hace daño?</span><div>${others.filter(o => !o.out).map(o => `<button data-kill="${p.id}" data-by="${o.id}" data-how="dano">${esc(o.name)}</button>`).join('')}</div></div>`
         : `<div class="lf-life"><button class="lz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar una vida a ${esc(p.name)}"><span>−</span></button>
@@ -596,7 +598,8 @@
         HITS && '<button data-summary>Resumen de la partida</button>',
         '<button data-exsheet>Contadores extra</button>', '<button data-dice>Dados y moneda</button>',
         canPlay && `<button data-turns>${st.turn ? 'Corregir el turno' : 'Empezar turnos'}</button>`,
-        canPlay && !st.sudden && '<button data-sudden="1" class="hot">Muerte súbita</button>',
+        canPlay && !st.sudden && !D6() && '<button data-sudden="1" class="hot">Muerte súbita</button>',
+        D6() && canPlay && st.players.filter(p => !p.out).length > 1 && `<button data-tbopen="time" class="hot">Desempate 1D6 · se acabó el tiempo<small>${d6c() ? `Dado: ${d6c()} · ${esc(TB.CRIT[d6c()].name)}` : 'La tienda aún no ha tirado el dado'}</small></button>`,
         BETA && canPlay && `<button data-pause="${st.paused ? 0 : 1}">${st.paused ? 'Reanudar la partida' : 'Pausar la partida'}</button>`,
         BETA && canPlay && '<button data-endsheet>Terminar la partida…</button>',
         mine() && !st.done && `<button data-reset class="danger">${CAS ? 'Reiniciar' : 'Reiniciar contador'}</button>`,
@@ -700,6 +703,104 @@
     return { ok: true, name: out.join(' + ') };
   }
   let exSheet = false, dice = null, raffle = null, survey = null;
+  // ---------- Desempate 1D6 (reglamento Budget · 1D6) ----------
+  // Al empezar el torneo (o la partida casual) se tira 1D6: ese criterio ordena a los que caen a la vez o siguen vivos al acabar el tiempo.
+  // Si siguen empatados, otro dado (otro criterio) solo entre ellos.
+  const TB = window.TieBreak;
+  let tb = null, d6intro = false;
+  const D6 = () => (TB && !TWO() ? (CAS ? (st && st.d6) || null : (info && info.d6) || null) : null);
+  const d6c = () => { const d = D6(); return d && d.crit ? Number(d.crit) : null; };
+  const pendingDead = () => (st ? st.players.filter(p => dead(p) && !p.out && !dismissed.has(p.id)) : []);
+  const tbKey = ids => ids.slice().sort((a, b) => a - b).join(',');
+  function lifeBeforeHit(p, hs) {
+    for (const h of hs || []) {
+      if (h.undone) continue;
+      if (h.kind === 'life' && h.pid === p.id) return CAS ? h.before : h.lifeBefore != null ? h.lifeBefore : p.life;
+      if (h.kind === 'cmd' && h.pid === p.id) return CAS ? p.life + h.d : h.lifeBefore != null ? h.lifeBefore : p.life;
+      if (h.kind === 'fx') { const d = CAS ? ((h.fx && h.fx.changes) || []).find(c => c.pid === p.id) : null; const v = CAS ? d && d.life : (h.fxLife || {})[p.id]; if (v) return p.life - v; }
+    }
+    return p.life;
+  }
+  async function openTb(kind, ids) {
+    if (!d6c()) { err = 'La tienda aún no ha tirado el dado del desempate.'; render(); return; }
+    menu = false; pmenu = null;
+    tb = { kind, ids: ids.map(Number), ref: null, life: {}, counts: {}, extra: {}, anim: 'base' };
+    if (kind === 'sim') {
+      const alive = st.players.filter(p => !p.out && !tb.ids.includes(p.id));
+      const lh = st.lastHit || {}, guessRef = tb.ids.map(id => lh[id]).find(x => x && alive.some(a => a.id === x));
+      tb.ref = guessRef || (st.turn && alive.some(a => a.id === st.turn.pid) ? st.turn.pid : (alive[0] || {}).id) || null;
+      let hs = CAS ? st.hist || [] : [];
+      if (!CAS) { try { const j = await (await fetch(`${B}/commander/${id}/vidas/${pod.id}/historial.json`, { cache: 'no-store' })).json(); hs = j.items || []; } catch (e) { hs = []; } }
+      for (const pid of tb.ids) { const p = st.players.find(x => x.id === pid); tb.life[pid] = lifeBeforeHit(p, hs); }
+    } else tb.ref = (st.turn && st.turn.played && st.turn.played[0]) || (ordered()[0] || {}).id || null;
+    render();
+  }
+  // Calcula las filas (de mejor a peor), lo que falta por escribir y si ya está resuelto
+  function tbCalc() {
+    const base = d6c(), need = [], rows = [];
+    const ctx = c => ({ ring: ordered().map(p => p.id), ref: tb.ref, life: tb.kind === 'sim' ? tb.life : {}, counts: tb.counts[c] || {} });
+    const miss = TB.missing(base, st, tb.ids, ctx(base));
+    if (miss.length) return { rows: null, need: [{ crit: base, ids: tb.ids }] };
+    const walk = (ids, crits, n) => {
+      if (ids.length < 2) { rows.push({ ids, crits }); return; }
+      const list = tb.extra[tbKey(ids)] || [];
+      if (n >= list.length) { rows.push({ ids, crits, tie: true }); return; }
+      const c = list[n];
+      if (TB.missing(c, st, ids, ctx(c)).length) { need.push({ crit: c, ids }); rows.push({ ids, crits: [...crits, c], tie: true, wait: c }); return; }
+      const gs = TB.groups(c, st, ids, ctx(c));
+      if (gs.length === 1) walk(ids, [...crits, c], n + 1); else gs.forEach(g => walk(g, [...crits, c], 0));
+    };
+    TB.groups(base, st, tb.ids, ctx(base)).forEach(g => walk(g, [base], 0));
+    return { rows, need, ctx };
+  }
+  const dieEl = (n, cls = '') => `<span class="lf-die ${cls}" aria-hidden="true">${n || '?'}</span>`;
+  function tbView() {
+    const base = d6c(), C6 = TB.CRIT[base], calc = tbCalc(), name = pid => esc(nameOfRaw(pid));
+    const alive = st.players.filter(p => !p.out && !tb.ids.includes(p.id));
+    const off = tb.kind === 'sim' ? alive.length : 0;
+    const chips = (list, sel, attr) => `<div class="lf-turns">${list.map(p => `<button ${attr}="${p.id}" class="${p.id === sel ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>`;
+    const usesTurn = [base, ...Object.values(tb.extra).flat()].includes(1);
+    const refRow = tb.kind === 'sim' ? `<div class="lf-tbq"><span>¿Quién los ha eliminado?</span>${chips(alive, tb.ref, 'data-tbref')}</div>`
+      : usesTurn ? `<div class="lf-tbq"><span>¿Quién empezó la partida?</span>${chips(ordered(), tb.ref, 'data-tbref')}</div>` : '';
+    // Datos a mano (permanentes, fuentes de maná): se ven siempre que su criterio esté en juego, para poder corregirlos
+    const man = []; const addMan = (c, ids) => { if (TB.CRIT[c] && TB.CRIT[c].manual) { const m = man.find(x => x.crit === c); if (m) ids.forEach(i => { if (!m.ids.includes(i)) m.ids.push(i); }); else man.push({ crit: c, ids: ids.slice() }); } };
+    addMan(base, tb.ids); Object.entries(tb.extra).forEach(([k, l]) => l.forEach(c => addMan(c, k.split(',').map(Number))));
+    const inputs = man.map(nd => `<div class="lf-tbq"><span>${dieEl(nd.crit, 'sm')} ${esc(TB.CRIT[nd.crit].ask || TB.CRIT[nd.crit].name)}</span><div class="lf-tbin">${nd.ids.map(pid => `<label>${name(pid)}<input name="tbc_${nd.crit}_${pid}" type="number" inputmode="numeric" min="0" max="999" value="${esc(String(((tb.counts[nd.crit] || {})[pid]) ?? ''))}" data-tbc="${nd.crit}" data-pid="${pid}"></label>`).join('')}</div></div>`).join('');
+    const lifeIn = tb.kind === 'sim' && [base, ...Object.values(tb.extra).flat()].includes(2) ? `<div class="lf-tbq"><span>Vidas justo antes del daño <small>(revisadlas)</small></span><div class="lf-tbin">${tb.ids.map(pid => `<label>${name(pid)}<input name="tbl_${pid}" type="number" inputmode="numeric" min="-99" max="999" value="${esc(String(tb.life[pid] ?? ''))}" data-tbl="${pid}"></label>`).join('')}</div></div>` : '';
+    let place = off;
+    const shown = (crit, pid) => TB.value(crit, st, pid, calc.ctx(crit)).show;
+    const res = calc.rows ? `<ol class="lf-tbres">${calc.rows.map(r => {
+      const last = r.crits[r.crits.length - 1];
+      if (!r.tie) { place++; return `<li><b>${place}º</b><span>${name(r.ids[0])}</span><small>${r.crits.length > 1 ? dieEl(last, 'sm') : ''}${esc(shown(last, r.ids[0]))}</small></li>`; }
+      const from = place + 1; place += r.ids.length;
+      return `<li class="tie"><b>${from}º–${place}º</b><span>Empate: ${r.ids.map(name).join(', ')}</span>${r.wait ? `<small>${dieEl(r.wait, 'sm')} faltan datos</small>` : `<button class="hot" data-tbroll="${tbKey(r.ids)}">🎲 Otro dado</button>`}</li>`;
+    }).join('')}</ol>` : '';
+    const extraNote = Object.entries(tb.extra).map(([k, l]) => l.map(c => `${dieEl(c, `sm ${tb.anim === k ? 'roll' : ''}`)} ${esc(TB.CRIT[c].name)} entre ${k.split(',').map(x => name(Number(x))).join(' y ')}`).join('<br>')).join('<br>');
+    const ready = calc.rows && !calc.rows.some(r => r.tie) && (tb.kind !== 'sim' || tb.ref);
+    return `<div class="lf-sheet lf-tb" role="dialog" aria-label="Desempate 1D6"><div class="lf-sh-in"><h2>Desempate 1D6</h2>
+      <div class="lf-tbd">${dieEl(base, tb.anim === 'base' ? 'roll' : '')}<div><b>${esc(C6.name)}</b><small>${esc(C6.help)}</small></div></div>
+      <p class="small">${tb.kind === 'sim' ? `Han caído a la vez: <b>${tb.ids.map(name).join(', ')}</b>. Quedan por detrás de los que siguen vivos; el dado decide su orden.` : `Se acabó el tiempo con <b>${tb.ids.map(name).join(', ')}</b> en pie. El dado decide los puestos.`}</p>
+      ${refRow}${lifeIn}${inputs}${res}${extraNote ? `<p class="small lf-tbx">${extraNote}</p>` : ''}
+      <div class="lf-endb"><button class="jbtn big" data-tbok ${ready ? '' : 'disabled'}>Aplicar puestos</button><button class="jbtn big ghost" data-tbno>Cancelar</button></div>
+      <p class="small">Empates persistentes: se tira otro dado solo entre los empatados y se aplica ese otro criterio (nunca uno que ya se haya usado con ellos).</p></div></div>`;
+  }
+  async function applyTb() {
+    const calc = tbCalc(); if (!calc.rows || calc.rows.some(r => r.tie)) return;
+    const order = TB.order(calc.rows), k = tb.kind, ref = tb.ref;
+    tb = null; render();
+    // De peor a mejor: el primero en caer queda el último
+    const worstFirst = (k === 'sim' ? order : order.slice(1)).slice().reverse();
+    for (const pid of worstFirst) {
+      const p = st.players.find(x => x.id === pid); if (!p || p.out) continue;
+      const by = k === 'sim' ? ref : '';
+      const how = k === 'sim' ? (Math.max(p.cmd[by] || 0, p.cmd[`${by}b`] || 0) >= LIM().cmd ? 'comandante' : p.poison >= LIM().poison ? 'veneno' : 'dano') : 'desempate';
+      await act({ op: 'kill', pid, killer: by, how }, () => { p.out = true; p.killer = by ? Number(by) : null; p.how = how; p.ord = st.players.filter(x => x.out).length; });
+    }
+  }
+  const d6introView = () => { const c = d6c(), C6 = c && TB.CRIT[c]; return `<div class="lf-sheet lf-tb" role="dialog" aria-label="Dado del desempate"><div class="lf-sh-in"><h2>Dado del desempate</h2>
+    <div class="lf-tbd">${dieEl(c, 'roll big')}<div><b>${C6 ? esc(C6.name) : ''}</b><small>${C6 ? esc(C6.help) : ''}</small></div></div>
+    <p class="small">Si alguien elimina a varios a la vez, o se acaba el tiempo con varios vivos, los puestos se deciden así. Lo tenéis en Opciones › Desempate.</p>
+    <div class="lf-endb"><button class="jbtn big" data-d6ok>Entendido</button></div></div></div>`; };
   // Encuesta: ¿el mazo de cada rival cuadraba con el bracket del torneo? (lo ve solo la tienda)
   function surveyView() {
     const opts = [['ok', 'Bien'], ['up', 'Más fuerte'], ['down', 'Más flojo']];
@@ -760,14 +861,16 @@
   const timeOver = () => { const c = clockTxt(); return !!(c && c.over); };
   const lapDone = () => !st.turn || st.players.filter(p => !p.out && !(TWO() && matesOf(p).some(q => q.seat < p.seat && !q.out))).every(p => (st.turn.played || [st.turn.pid]).includes(p.id));
   const lapMode = () => !CAS && (info.timeMode || 'lap') === 'lap';
+  const d6Time = () => !CAS && info.timeMode === 'd6';
   function otInfo() {
-    if (lapMode()) return null;
+    if (lapMode() || d6Time()) return null;
     if (CAS || !info.extraTurns || !st.turn) return null;
     const c = clockTxt();
     if (st.ot) { const k = st.turn.n - st.ot.base; return { k, of: info.extraTurns, over: k > info.extraTurns }; }
     return c && c.over ? { k: 0, of: info.extraTurns } : null;
   }
   const otTag = () => {
+    if (d6Time()) return timeOver() && st.turn ? `<span class="lf-combo ${st.ot ? 'no' : 'ot'}">${st.ot ? 'Tiempo cumplido: desempate 1D6' : 'Tiempo: terminad este turno; después, desempate 1D6'}</span>` : '';
     if (lapMode()) return timeOver() && !st.sudden && st.turn ? `<span class="lf-combo ${lapDone() ? 'no' : 'ot'}">${lapDone() ? 'Último turno de la vuelta: después, muerte súbita' : 'Tiempo: terminad la vuelta'}</span>` : '';
     const o = otInfo(); if (!o) return '';
     return `<span class="lf-combo ${o.over ? 'no' : 'ot'}">${o.k === 0 ? `Tiempo: acaba este turno y quedan ${o.of} extra` : o.over ? 'Sin turnos extra: se acaba la partida' : `Turno extra ${o.k} de ${o.of}`}</span>`; };
@@ -1300,13 +1403,13 @@
         ${clockTxt() ? `<time class="lf-clock ${clockTxt().over ? 'over' : ''}" data-rc title="Tiempo de ronda">${clockTxt().t}</time>` : ''}
         <i class="lf-live" title="En directo"></i>
         ${arrange ? '<button data-arr-reset>Como al principio</button><button data-arr-done class="hot">Listo</button>'
-        : `${canPlay && !st.turn ? '<button data-turns>Turnos</button>' : ''}${canPlay ? freeTokens() : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button><button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
+        : `${canPlay && !st.turn ? '<button data-turns>Turnos</button>' : ''}${canPlay ? freeTokens() : ''}${exOn('day') ? `<button data-daynight class="dn">${st.day === 'night' ? '☾ Noche' : st.day === 'day' ? '☀ Día' : 'Día/noche'}</button>` : ''}${d6Time() && canPlay && timeOver() && st.ot && st.players.filter(p => !p.out).length > 1 ? '<button data-tbopen="time" class="hot">Desempate 1D6</button>' : ''}${lapMode() && canPlay && timeOver() && !st.sudden ? `<button data-sudden="1" data-newturn="1" class="hot" ${lapDone() ? '' : 'disabled title="Se puede cuando juegue el último de la vuelta"'}>Muerte súbita</button>` : ''}${!CAS && canPlay ? `<button data-judge class="${info.judge ? 'hot' : ''}">${info.judge ? 'Juez avisado' : 'Juez'}</button>` : ''}<button data-hist>Historial</button><button data-menu aria-expanded="${menu}">Opciones</button>`}</div>
       ${menu ? menuView(canPlay) : ''}
       ${!mine() ? whoView() : ''}
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
       <div class="lf-grid ${strip ? 'has-mid' : ''}">${strip ? '' : centerPass(rotd) + centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}${mid ? `<div class="lf-mid">${mid}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
-      ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${qcmd ? qcmdView() : ''}${pmenu ? pmenuView() : ''}${kp ? kpView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}</div>`;
+      ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${qcmd ? qcmdView() : ''}${pmenu ? pmenuView() : ''}${kp ? kpView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}${tb ? tbView() : ''}${d6intro && d6c() ? d6introView() : ''}</div>`;
     bind();
     animate();
   }
@@ -1329,10 +1432,12 @@
       if (two && cmds[0] && cmds[1] && cmds[0].toLowerCase() === cmds[1].toLowerCase() || two && cmds[2] && cmds[3] && cmds[2].toLowerCase() === cmds[3].toLowerCase()) {
         const er = f.querySelector('[data-cerr="0"]'); er.hidden = false; er.textContent = 'En Dos Cabezas, los dos de una pareja tienen que llevar mazos distintos.'; return;
       }
-      store.set('mt_life_casual_cfg', JSON.stringify({ n: two ? setupCfg().n : n, start: two ? setupCfg().start : start, names, cmds, combo: !!fd.get('combo'), mode }));
+      const d6 = !two && fd.get('rules') === 'd6' && TB;
+      store.set('mt_life_casual_cfg', JSON.stringify({ n: two ? setupCfg().n : n, start: two ? setupCfg().start : start, names, cmds, combo: !!fd.get('combo'), mode, rules: fd.get('rules') === 'd6' ? 'd6' : 'std' }));
       st = { casual: true, startedAt: Date.now(), start, combo: fd.get('combo') ? 5 : 0, done: null, turn: null, tstats: {}, sudden: false, log: [], hist: [],
         mode, lim: two ? { cmd: 31, poison: 60 } : { cmd: 21, poison: 10 },
         players: Array.from({ length: n }, (_, i) => ({ id: i + 1, seat: i + 1, team: two ? (i < 2 ? 0 : 1) : null, name: names[i] || `Jugador ${i + 1}`, deck: cmds[i], life: start, poison: 0, cmd: {}, out: false, killer: null, how: null, ord: null })) };
+      if (d6) { st.d6 = { crit: TB.roll(), at: Date.now() }; st.combo = 0; d6intro = true; hpush({ kind: 'note', txt: `Dado del desempate: ${st.d6.crit} · ${TB.CRIT[st.d6.crit].name}` }); }
       info = casInfo();
       lay = { order: [], rot: {} }; saveLay(); arts = {}; dismissed.clear();
       saveCas(); render(); loadArts();
@@ -1349,6 +1454,16 @@
     const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => { b.onclick = () => fn(b); });
     on('[data-me]', b => { const p = S.roster.find(x => x.id === Number(b.dataset.me)); me = p; store.set('mt_me_user', p.username || p.name); err = ''; render(); });
     on('[data-menu]', () => { menu = !menu; render(); });
+    // Desempate 1D6
+    on('[data-tbopen]', b => openTb(b.dataset.tbopen, b.dataset.tbopen === 'sim' ? pendingDead().map(p => p.id) : st.players.filter(p => !p.out).map(p => p.id)));
+    on('[data-tbref]', b => { tb.ref = Number(b.dataset.tbref); tb.anim = null; render(); });
+    on('[data-tbroll]', b => { const k = b.dataset.tbroll, calc = tbCalc(), row = (calc.rows || []).find(r => tbKey(r.ids) === k); if (!row) return;
+      tb.extra[k] = [...(tb.extra[k] || []), TB.rollOther(row.crits)]; tb.anim = k; if (navigator.vibrate) navigator.vibrate(20); render(); });
+    root.querySelectorAll('[data-tbc]').forEach(i => { i.oninput = () => { const c = i.dataset.tbc; tb.counts[c] = tb.counts[c] || {}; tb.counts[c][i.dataset.pid] = i.value === '' ? '' : Number(i.value); tb.anim = null; render(); }; });
+    root.querySelectorAll('[data-tbl]').forEach(i => { i.oninput = () => { tb.life[i.dataset.tbl] = i.value === '' ? '' : Number(i.value); tb.anim = null; render(); }; });
+    on('[data-tbok]', () => applyTb());
+    on('[data-tbno]', () => { tb = null; render(); });
+    on('[data-d6ok]', () => { d6intro = false; render(); });
     on('[data-signs]', () => { signs = !signs; store.set('mt_life_signs', signs ? '1' : '0'); menu = false; render(); });
     on('[data-rot]', () => { rot = !rot; store.set('mt_life_rot', rot ? '1' : '0'); menu = false; render(); });
     on('[data-turn]', () => { turnPref = !turnPref; store.set('mt_life_turn', turnPref ? '1' : '0'); menu = false; render(); });

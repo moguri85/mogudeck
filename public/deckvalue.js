@@ -72,7 +72,7 @@
     return `<div class="vsave"><span>Para <b>${esc(event.name)}</b> cuenta <b>${eur(c)}</b>${rules ? ` (${rules})` : ''}${lastResult.cards !== 100 ? ` · <span class="warn">${lastResult.cards} cartas, deberían ser 100</span>` : ''}</span>
       <span>Guardar en la ficha de <b>${esc(me.name)}</b></span>
       ${over ? `<span class="chip loss">Supera el presupuesto del torneo (${eur(event.budget / 100)})</span>` : event.budget ? `<span class="chip win">Dentro del presupuesto (${eur(event.budget / 100)})</span>` : ''}
-      ${event.legalCheck && lastResult.legality ? (lastResult.legality.ok ? '<span class="chip win">Mazo legal</span>' : '<span class="chip loss">Mazo no legal: revisa los avisos</span>') : ''}
+      ${event.legalCheck && lastResult.legality ? (lastResult.legality.ok && !(event.noAlt && (lastResult.altWin || []).length) ? '<span class="chip win">Mazo legal</span>' : '<span class="chip loss">Mazo no legal: revisa los avisos</span>') : ''}
       ${event.bracketMax && br ? (overBr ? `<span class="chip loss">Bracket ${br}: por encima del máximo (${bLabel(event.bracketMax)})</span>` : `<span class="chip win">Bracket ${bLabel(br)}: permitido</span>`) : ''}
       <button class="jbtn" id="vm-save" data-me="${me.id}">Guardar</button><span id="vm-msg" class="small muted"></span></div>`;
   }
@@ -81,7 +81,9 @@
   const BRN = { 2: 'Exhibition / Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
   // Legalidad en Commander
   function legalNote(r) {
-    const l = r.legality;
+    let l = r.legality;
+    // Torneo Budget · 1D6: tampoco valen las cartas de victoria o derrota alternativa
+    if (l && event && event.noAlt && (r.altWin || []).length) l = { ...l, ok: false, checked: true, problems: [...(l.problems || []), { msg: `Victoria o derrota alternativa, prohibidas en este torneo: ${r.altWin.join(', ')}` }] };
     if (!l || (!l.checked && l.ok)) return '';
     if (l.ok) return '<div class="vlegal ok">✔ <b>Mazo legal en Commander</b> · 100 cartas, una copia de cada, sin prohibidas y en los colores del comandante</div>';
     return `<div class="vlegal bad"><b>⚠ El mazo no es legal en Commander</b><ul>${l.problems.map(p => `<li>${esc(p.msg)}</li>`).join('')}</ul></div>`;
@@ -255,7 +257,7 @@
   if (cfg.event) {
     fetch(`${B}/commander/${cfg.event}/estado.json`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(s => {
       if (!s) return;
-      event = { name: s.name, status: s.status, roster: s.roster, budget: s.budget, bracketMax: s.bracketMax, legalCheck: s.legalCheck, exCommander: s.budgetExCommander, locked: s.deckLocked };
+      event = { name: s.name, status: s.status, roster: s.roster, budget: s.budget, bracketMax: s.bracketMax, legalCheck: s.legalCheck, exCommander: s.budgetExCommander, locked: s.deckLocked, noAlt: s.ruleset === 'd6' };
       if (s.budget || s.bracketMax) {
         const head = document.querySelector('.vhead');
         const parts = [s.budget ? `presupuesto máximo <b>${eur(s.budget / 100)}</b> · no cuentan las tierras básicas${s.budgetExCommander ? ' · no cuenta el comandante' : ''}` : '',

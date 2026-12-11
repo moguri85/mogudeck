@@ -53,14 +53,14 @@ function cleanUrl(u) {
 {
   const cols = db.prepare('PRAGMA table_info(card_prices)').all().map(c => c.name);
   let added = false;
-  for (const [c, t] of [['art', 'TEXT'], ['tl', 'TEXT'], ['ci', 'TEXT'], ['cmd', 'INTEGER'], ['pt', 'TEXT'], ['gc', 'INTEGER'], ['et', 'INTEGER'], ['tut', 'INTEGER'], ['leg', 'TEXT'], ['maxc', 'INTEGER']]) {
+  for (const [c, t] of [['art', 'TEXT'], ['tl', 'TEXT'], ['ci', 'TEXT'], ['cmd', 'INTEGER'], ['pt', 'TEXT'], ['gc', 'INTEGER'], ['et', 'INTEGER'], ['tut', 'INTEGER'], ['leg', 'TEXT'], ['maxc', 'INTEGER'], ['alt', 'INTEGER']]) {
     if (!cols.includes(c)) { db.exec(`ALTER TABLE card_prices ADD COLUMN ${c} ${t}`); added = true; }
   }
   if (added) setSetting('price_db_version', '');
 }
 
 // Versión de las reglas que se guardan con cada carta: subirla hace que se recalculen en la siguiente actualización
-const RULES_V = 3;
+const RULES_V = 4;
 // Datos de reglas de una carta de Scryfall: tipo, identidad de color, si puede ser comandante y cómo se empareja
 function rulesInfo(c) {
   const face = (c.card_faces && c.card_faces[0]) || c;
@@ -98,7 +98,9 @@ function rulesInfo(c) {
   else { const m = text.match(/a deck can have up to (\w+) cards named/i); if (m) maxc = { seven: 7, nine: 9 }[m[1].toLowerCase()] || parseInt(m[1], 10) || 1; }
   // Compañero (Lurrus, Jegantha…): va fuera de las 100 cartas
   const comp = kw.includes('companion') || /^companion\s*[—–-]/im.test(text) ? 1 : 0;
-  return { tl, ci, cmd: cmd || (pt === 'background' ? 1 : 0), pt, gc, et, tut, leg, maxc, comp };
+  // Victoria o derrota alternativa (prohibidas en el reglamento Budget · 1D6)
+  const alt = /\byou win the game\b|\byou lose the game\b|\btarget opponent loses the game\b|\bthat player loses the game\b/i.test(text) ? 1 : 0;
+  return { tl, ci, cmd: cmd || (pt === 'background' ? 1 : 0), pt, gc, et, tut, leg, maxc, comp, alt };
 }
 
 let running = false;
@@ -111,7 +113,7 @@ function lookup(name) {
   const r = get.get(k) || get.get(k.split(/\s*\/\/?\s*/)[0]);
   if (!r) return undefined;
   return { name: r.name, eur: r.eur, eurFoil: null, set: r.set_code, setName: r.set_name, cn: r.cn, img: r.img, art: r.art || null, url: cleanUrl(r.url),
-    tl: r.tl || null, ci: r.ci ?? null, cmd: r.cmd ?? null, pt: r.pt || '', gc: r.gc ?? null, et: r.et ?? null, tut: r.tut ?? null, leg: r.leg || null, maxc: r.maxc ?? null };
+    tl: r.tl || null, ci: r.ci ?? null, cmd: r.cmd ?? null, pt: r.pt || '', gc: r.gc ?? null, et: r.et ?? null, tut: r.tut ?? null, leg: r.leg || null, maxc: r.maxc ?? null, alt: r.alt ?? null };
 }
 
 function count() { return db.prepare('SELECT COUNT(*) c FROM card_prices').get().c; }
@@ -186,9 +188,9 @@ async function refresh({ force = false } = {}) {
     // Se carga en una tabla nueva y se cambia de golpe: las consultas no ven datos a medias
     db.transaction(() => {
       db.exec('DROP TABLE IF EXISTS card_prices_new');
-      db.exec('CREATE TABLE card_prices_new (key TEXT PRIMARY KEY, name TEXT, eur REAL, set_code TEXT, set_name TEXT, cn TEXT, img TEXT, url TEXT, art TEXT, tl TEXT, ci TEXT, cmd INTEGER, pt TEXT, gc INTEGER, et INTEGER, tut INTEGER, leg TEXT, maxc INTEGER)');
-      const ins = db.prepare('INSERT INTO card_prices_new VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-      for (const [k, r] of best) ins.run(k, r.name, r.eur, r.set, r.setName, r.cn, r.img, r.url, r.art, r.tl, r.ci, r.cmd, r.pt, r.gc, r.et, r.tut, r.leg, r.maxc);
+      db.exec('CREATE TABLE card_prices_new (key TEXT PRIMARY KEY, name TEXT, eur REAL, set_code TEXT, set_name TEXT, cn TEXT, img TEXT, url TEXT, art TEXT, tl TEXT, ci TEXT, cmd INTEGER, pt TEXT, gc INTEGER, et INTEGER, tut INTEGER, leg TEXT, maxc INTEGER, alt INTEGER)');
+      const ins = db.prepare('INSERT INTO card_prices_new VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const [k, r] of best) ins.run(k, r.name, r.eur, r.set, r.setName, r.cn, r.img, r.url, r.art, r.tl, r.ci, r.cmd, r.pt, r.gc, r.et, r.tut, r.leg, r.maxc, r.alt);
       db.exec('DROP TABLE card_prices');
       db.exec('ALTER TABLE card_prices_new RENAME TO card_prices');
     })();

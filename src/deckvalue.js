@@ -387,7 +387,11 @@ async function value(text, onProgress = () => {}) {
     bracket = await require('./bracket').estimate(out.map(l => ({ name: l.name, qty: l.qty, commander: l.commander, info: infoOf.get(l.name) })));
   } catch (e) { bracket = null; }
   const cmd = out.filter(l => l.commander).map(l => l.name);
+  // Cartas con victoria o derrota alternativa («you win the game», «loses the game»…): las prohíbe el reglamento Budget · 1D6
+  const infoAlt = new Map(items.filter(i => i.card).map(i => [i.card.name, i.card]));
+  const altWin = out.filter(l => (infoAlt.get(l.name) || {}).alt).map(l => l.name);
   return {
+    altWin,
     total: Math.round(total * 100) / 100, cards: out.reduce((s, l) => s + (l.companion ? 0 : l.qty), 0), companion: out.filter(l => l.companion).map(l => l.name).join(', ') || null, lines: out, missing, noPrice,
     commander: cmd.length ? cmd.join(' + ') : null,
     bracket, legality,
