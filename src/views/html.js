@@ -213,7 +213,8 @@ function pubChrome(s = settings()) {
   ${(() => { const acc = require('../reqctx').get().account; return html`<a class="jacc ${acc ? 'in' : ''}" href="${acc ? '/cuenta' : '/entrar'}" aria-label="${acc ? `Mi cuenta (${acc.name})` : 'Entrar o crear cuenta'}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg><span>${acc ? (acc.nick || acc.name.split(' ')[0]) : 'Entrar'}</span></a>`; })()}
   ${s.calendar_url ? html`<a class="jcal" href="${s.calendar_url}" rel="noopener" aria-label="Calendario de la tienda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Calendario</span></a>` : ''}
 </header>
-<nav class="tabbar" aria-label="Secciones">${raw(navLinks(s, true))}</nav>`;
+<nav class="tabbar" aria-label="Secciones">${raw(navLinks(s, true))}</nav>
+<script>/* con el teclado abierto en el móvil, la barra de abajo se esconde para no tapar lo que se escribe */(function(){var Q='input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]),textarea,[contenteditable=true]',d=document.documentElement;function ed(e){return!!(e&&e.matches&&e.matches(Q))}document.addEventListener('focusin',function(e){if(ed(e.target))d.classList.add('kb')});document.addEventListener('focusout',function(){setTimeout(function(){if(!ed(document.activeElement))d.classList.remove('kb')},80)})})()</script>`;
 }
 
 function publicPage(title, body, { extraHead = '', bodyClass = 'public' } = {}) {

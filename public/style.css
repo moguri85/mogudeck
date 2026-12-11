@@ -2667,3 +2667,5 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 @container (max-width: 240px) { .sw-force { width: 44px; top: 4px; right: 2px; } .sw-force svg { width: 24px; height: 24px; } .sw-force.on svg { width: 32px; height: 32px; } }
 @container (max-height: 200px) { .sw-in header { padding: 0; } }
 @container (max-width: 240px) { .sw-in header { padding: 0 34px; } }
+/* teclado abierto en el móvil: fuera la barra de secciones */
+@media (pointer: coarse) { html.kb .tabbar { display: none; } }
