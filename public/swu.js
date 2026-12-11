@@ -8,6 +8,8 @@
   store.set('mt_counter_game', 'swu'); // al pulsar «Vidas» se abrirá este
   const KEY = 'mt_swu', CFG = 'mt_swu_cfg';
   const ASPECT = { blue: 'Vigilancia', green: 'Mando', red: 'Agresión', yellow: 'Astucia' };
+  // Ficha de la Fuerza (glifo sacado del STL de la ficha de Gamegenic)
+  const FORCE_SVG = '<svg viewBox="-12.9 -10.8 25.8 21.5" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6.4 0.0L6.5 -0.7L6.9 -1.3L7.4 -1.7L8.1 -1.9L8.8 -1.8L9.1 -1.7L9.6 -1.3L10 -0.7L10.1 -0.0L10 0.7L9.6 1.3L9.1 1.7L8.4 1.9L7.8 1.8L7.4 1.7L6.9 1.3L6.5 0.7ZM-4.3 0.5L-4.3 -0.0L-4.2 -1.0L-3.9 -2.0L-3.3 -2.8L-2.6 -3.5L-1.7 -4.0L-1.2 -4.2L-0.2 -4.3L-0.2 4.3L-0.7 4.3L-1.7 4.0L-2.6 3.5L-2.9 3.2L-3.6 2.4L-3.9 2.0L-4.1 1.5ZM-12.6 0.0L-12.4 -1.0L-12.3 -1.5L-11.8 -2.3L-11.1 -3.1L-10.3 -3.6L-9.8 -3.8L-8.8 -4.0L-7.8 -3.9L-7.5 -4.5L-9.9 -7.3L-7.5 -6.3L-10.4 -10.5L-5.1 -7.1L-3.9 -7.8L-2.5 -8.4L-1.1 -8.7L-0.4 -8.7L1.1 -8.7L2.5 -8.4L3.9 -7.8L5.1 -7.1L10.4 -10.5L7.5 -6.3L9.9 -7.3L7.2 -4.2L8.2 -4.4L9.2 -4.3L9.7 -4.1L10.6 -3.7L11 -3.4L11.7 -2.6L12.3 -1.7L12.6 -0.8L12.6 0.3L12.4 1.3L12 2.2L11.4 3.0L10.6 3.7L9.7 4.1L8.7 4.3L8.2 4.4L7.2 4.2L9.9 7.3L7.5 6.3L10.4 10.5L5.1 7.1L3.9 7.8L2.5 8.4L1.1 8.7L0.4 8.7L-1.1 8.7L-2.5 8.4L-3.9 7.8L-5.1 7.1L-10.4 10.5L-7.5 6.3L-9.9 7.3L-7.5 4.5L-7.8 3.9L-8.8 4.0L-9.8 3.8L-10.7 3.4L-11.1 3.1L-11.8 2.3L-12.1 1.9L-12.4 1.0ZM-6.3 1.4L-5.9 2.6L-5.3 3.7L-4.5 4.6L-4 5.0L-3 5.7L-1.8 6.1L-0.6 6.4L0.6 6.4L1.8 6.2L3 5.7L3.5 5.4L4.5 4.6L4.9 4.2L5.6 3.1L5.9 2.6L6.6 3.1L7.1 3.3L8 3.5L8.9 3.5L9.8 3.2L10.2 3.0L10.9 2.4L11.4 1.6L11.7 0.7L11.8 -0.2L11.6 -1.2L11.2 -2.0L10.6 -2.7L9.8 -3.2L8.9 -3.5L8 -3.5L7.1 -3.3L6.6 -3.1L5.9 -2.6L5.3 -3.7L4.9 -4.2L4 -5.0L3.5 -5.4L2.4 -5.9L1.8 -6.2L0.6 -6.4L-0.6 -6.4L-1.8 -6.1L-2.4 -5.9L-3.5 -5.4L-4 -5.0L-4.9 -4.1L-5.6 -3.1L-5.9 -2.6L-6.3 -1.4L-6.8 -2.0L-7.1 -2.3L-7.9 -2.6L-8.7 -2.7L-9.1 -2.7L-9.9 -2.4L-10.3 -2.2L-10.8 -1.6L-11.2 -0.8L-11.3 -0.0L-11.3 0.4L-11.2 0.8L-10.8 1.6L-10.3 2.2L-9.5 2.6L-9.1 2.7L-8.7 2.7L-7.9 2.6L-7.1 2.3L-6.5 1.7Z"/></svg>';
   const TOKENS = { init: 'Iniciativa', blast: 'Disparo', plan: 'Plan' };
   const B = window.__BASE || '';
   let BASES = [];
@@ -223,8 +225,9 @@
     const b = bubbles[p.id], pct = Math.min(100, Math.round(p.dmg * 100 / p.hp)), danger = left(p) <= 5;
     const toks = Object.entries(TS() ? st.tokens : { init: st.init }).filter(([, v]) => v === p.id).map(([k]) => `<span class="sw-tok ${k}">${TOKENS[k]}</span>`).join('');
     // Barra de estado: carta derecha = disponible; carta girada (agotada) = ya usada
-    const cell = (attr, cls, label, state, title, pressed) => `<button class="sw-s ${cls}" ${attr} aria-pressed="${pressed}" title="${title}"><i aria-hidden="true"></i><b>${label}</b><small>${state}</small></button>`;
+    const cell = (attr, cls, label, state, title, pressed) => `<button class="sw-s ${cls}" ${attr} aria-pressed="${pressed}" title="${title}"><i aria-hidden="true"></i><b>${label}</b>${state ? `<small>${state}</small>` : ''}</button>`;
     return `<section class="sw-p ${p.asp} ${rot ? 'rot' : ''} ${p.out ? 'out' : ''} ${danger && !p.out ? 'danger' : ''} ${p.art ? 'art' : ''}" data-pid="${p.id}" ${p.art ? `style="--art:url('${String(p.art).replace(/'/g, '%27')}')"` : ''}><div class="sw-in">
+      ${p.out ? '' : `<button class="sw-force ${p.force ? 'on' : ''}" data-force="${p.id}" aria-pressed="${p.force}" aria-label="${p.force ? `${esc(p.name)} tiene la Fuerza` : `${esc(p.name)} no tiene la Fuerza`}">${FORCE_SVG}<small>Fuerza</small></button>`}
       <header><b>${esc(p.name)}</b>${p.base ? `<small class="sw-bn">${esc(p.base)}</small>` : ''}${toks}${st.bo3 ? `<span class="sw-wins">${'●'.repeat(st.score[p.id] || 0)}${'○'.repeat(Math.max(0, 2 - (st.score[p.id] || 0)))}</span>` : ''}</header>
       ${p.out ? `<div class="sw-outm"><b>Base destruida</b>${p.by ? `<span>por ${esc(byId(p.by).name)}</span>` : ''}</div>`
       : `<div class="sw-dmg"><button class="sz minus" data-z="${p.id}" data-d="-1" aria-label="Quitar 1 de daño a ${esc(p.name)}"><span>−</span></button>
@@ -235,9 +238,9 @@
         const L = (p.leaders || [])[k] || {}, two = p.lead.length > 1, who = L.name ? `${L.name}: ` : '';
         const label = two ? `<span class="w">Despliegue ${k + 1}</span><span class="n">Líder ${k + 1}</span>` : '<span class="w">Despliegue líder</span><span class="n">Despliegue</span>';
         // Despliegue repetible (no es acción épica): solo dice dónde está el líder, nunca queda «usado»
-        if (L.rep) return cell(`data-lead="${p.id}" data-k="${k}"`, `rep ${on ? 'dep' : ''}`, label, on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'en base', `${who}su despliegue se puede repetir`, on);
-        return cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', label, on ? 'gastado' : 'listo', on ? `${who}líder desplegado: acción épica gastada (↶ si fue un error)` : `${who}toca al desplegar el líder (acción épica, una vez por partida)`, on);
-      }).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'gastada' : 'lista', p.epic ? 'Acción épica de la base gastada (↶ si fue un error)' : 'Toca al usar la acción épica de la base (una vez por partida)', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
+        if (L.rep) return cell(`data-lead="${p.id}" data-k="${k}"`, `rep ${on ? 'dep' : ''}`, label, '', on ? `${who}desplegado (se puede volver a desplegar)` : `${who}en la base (se puede desplegar más de una vez)`, on);
+        return cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', label, on ? 'gastado' : 'listo', on ? `${who}líder desplegado: acción épica gastada ` : `${who}toca al desplegar el líder (acción épica, una vez por partida)`, on);
+      }).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'gastada' : 'lista', p.epic ? 'Acción épica de la base gastada' : 'Toca al usar la acción épica de la base (una vez por partida)', p.epic)}</footer>`}
     </div></section>`;
   }
   function midView() {
@@ -290,7 +293,7 @@
       ${TS() ? '' : `<button data-round-dn ${st.round > 1 ? '' : 'disabled'}>Ronda anterior</button>`}
       ${!TS() && !st.done ? '<button data-endgame>Terminar esta partida…</button>' : ''}
       <button data-again>Reiniciar (mismos jugadores)</button><button data-newp>Cambiar jugadores</button>
-      ${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}<a class="sw-mlink" href="vidas" onclick="try{localStorage.setItem('mt_counter_game','mtg')}catch(e){}">Contador de Magic</a></div>
+      ${document.fullscreenEnabled ? '<button data-full>Pantalla completa</button>' : ''}</div>
       <button class="jbtn big" data-close-menu>Cerrar</button></div></div>`;
   }
   function render() {
@@ -322,9 +325,8 @@
     });
     // Las acciones épicas se gastan una vez por partida: ya gastada no se puede desmarcar (si fue un error, ↶ deshacer).
     // Solo los líderes cuyo despliegue no es acción épica (Admiral Trench, Poe Dameron…) van y vuelven.
-    const spent = b => { buzz([20, 40, 20]); const sm = b.querySelector('small'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); if (sm) { const t = sm.innerHTML; sm.textContent = 'si fue un error: ↶'; setTimeout(() => { sm.innerHTML = t; b.classList.remove('nudge'); }, 1800); } };
-    on('[data-lead]', b => { const p = byId(b.dataset.lead), k = Number(b.dataset.k), rep = !!((p.leaders || [])[k] || {}).rep; if (p.lead[k] && !rep) return spent(b); snap(); p.lead[k] = !p.lead[k]; buzz(8); save(); render(); });
-    on('[data-epic]', b => { const p = byId(b.dataset.epic); if (p.epic) return spent(b); snap(); p.epic = true; buzz(8); save(); render(); });
+    on('[data-lead]', b => { const p = byId(b.dataset.lead), k = Number(b.dataset.k), rep = !!((p.leaders || [])[k] || {}).rep; if (p.lead[k] && !rep) return; snap(); p.lead[k] = !p.lead[k]; buzz(8); save(); render(); });
+    on('[data-epic]', b => { const p = byId(b.dataset.epic); if (p.epic) return; snap(); p.epic = true; buzz(8); save(); render(); });
     on('[data-force]', b => { snap(); const p = byId(b.dataset.force); p.force = !p.force; buzz(8); save(); render(); });
     on('[data-undo]', () => doUndo());
     on('[data-round]', () => { if (st.done) return; if (TS() && st.final) { sheet = null; newRound(); } else newRound(); });
