@@ -828,6 +828,10 @@ r.get('/swu', (req, res) => {
     ${pubChrome()}<main class="pub lf-main"><div id="swu"></div></main>
     <script src="/static/ui.js"></script><script src="/static/swu.js"></script></body></html>`).replaceAll('data-nav="/vidas"', 'data-nav="/vidas" aria-current="page"'));
 });
+r.get('/api/swu/leaders', async (req, res) => {
+  const list = await require('../swubases').leaders().catch(() => []);
+  res.set('Cache-Control', 'public, max-age=3600').json(list);
+});
 r.get('/api/swu/bases', async (req, res) => {
   const list = await require('../swubases').bases().catch(() => []);
   res.set('Cache-Control', 'public, max-age=3600').json(list);

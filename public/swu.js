@@ -18,6 +18,11 @@
   let basesAt = 0;
   const loadBases = () => { if (BASES.length || Date.now() - basesAt < 5000) return; basesAt = Date.now(); fetch(`${B}/api/swu/bases`).then(r => (r.ok ? r.json() : [])).then(l => { if (Array.isArray(l) && l.length) BASES = l; }).catch(() => {}); };
   loadBases();
+  // Líderes: solo para saber si su despliegue es acción épica (una vez) o se puede repetir (Admiral Trench, Poe Dameron…)
+  let LEADERS = [], leadAt = 0;
+  const loadLeaders = () => { if (LEADERS.length || Date.now() - leadAt < 5000) return; leadAt = Date.now(); fetch(`${B}/api/swu/leaders`).then(r => (r.ok ? r.json() : [])).then(l => { if (Array.isArray(l) && l.length) LEADERS = l; }).catch(() => {}); };
+  loadLeaders();
+  const leaderByName = v => { const k = nrm(v); return k ? LEADERS.find(b => nrm(bLabel(b)) === k) || LEADERS.find(b => nrm(b.name) === k) || null : null; };
   // Sugerencias al escribir: por nombre, planeta, colección o aspecto («rojo», «agresión»)
   const ASPW = { blue: 'azul vigilancia', green: 'verde mando', red: 'rojo agresion', yellow: 'amarillo astucia' };
   // Distancia de edición (para aceptar fallos al escribir: «scariff», «secutiry», «jeda»…)
@@ -43,11 +48,11 @@
     }
     return best;
   }
-  function suggest(q) {
+  function suggest(q, LIST = BASES) {
     const w = nrm(q).split(' ').filter(Boolean); if (!w.length) return [];
     const scored = [];
-    for (const b of BASES) {
-      const all = nrm(`${b.name} ${b.sub || ''} ${b.set} ${b.setName || ''} ${ASPW[b.asp] || ''} ${b.hp}`), words = all.split(' ');
+    for (const b of LIST) {
+      const all = nrm(`${b.name} ${b.sub || ''} ${b.set} ${b.setName || ''} ${ASPW[b.asp] || ''} ${b.hp || ''}`), words = all.split(' ');
       let s = 0, ok = true;
       const nAll = nrm(b.name), nWords = nAll.split(' ');
       for (const x of w) { const v = wordScore(x, words, all); if (!v) { ok = false; break; } s += v + (wordScore(x, nWords, nAll) ? 1 : 0); } // el nombre cuenta más que el planeta
@@ -76,12 +81,13 @@
   // ---------- Preparar ----------
   function cfg() {
     let c = {}; try { c = JSON.parse(store.get(CFG) || '{}'); } catch (e) { c = {}; }
-    return { mode: c.mode === 'ts' ? 'ts' : 'premier', n: [3, 4].includes(c.n) ? c.n : 4, bo3: c.bo3 !== false, names: c.names || [], hp: c.hp || [], asp: c.asp || [], base: c.base || [] };
+    return { mode: c.mode === 'ts' ? 'ts' : 'premier', n: [3, 4].includes(c.n) ? c.n : 4, bo3: c.bo3 !== false, names: c.names || [], hp: c.hp || [], asp: c.asp || [], base: c.base || [], lead: c.lead || [] };
   }
   function setupView() {
     const c = cfg();
     const row = i => `<div class="sw-sp" data-i="${i}">
       <input name="p${i}" value="${esc(c.names[i] || '')}" placeholder="Jugador ${i + 1}" maxlength="22" aria-label="Nombre del jugador ${i + 1}">
+      ${[0, 1].map(k => `<div class="sw-bwrap ${k ? 'sw-tsonly' : ''}"><input name="l${i}_${k}" value="${esc(((c.lead || [])[i] || [])[k] || '')}" placeholder="${k ? 'Segundo líder' : 'Líder'} (opcional)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${k ? 'Segundo líder' : 'Líder'} del jugador ${i + 1}" aria-autocomplete="list" data-leader="${i}_${k}"><div class="sw-sug" data-sug="l${i}_${k}" role="listbox" hidden></div></div>`).join('')}
       <div class="sw-bwrap"><input name="b${i}" value="${esc((c.base || [])[i] || '')}" placeholder="Base: escribe su nombre o planeta" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Base del jugador ${i + 1}" aria-autocomplete="list" data-base="${i}"><div class="sw-sug" data-sug="${i}" role="listbox" hidden></div></div>
       <div class="sw-asp" role="radiogroup" aria-label="Aspecto de la base">${Object.entries(ASPECT).map(([k, l]) => `<label class="${k}" title="${l}"><input type="radio" name="a${i}" value="${k}" ${(c.asp[i] || ['blue', 'red', 'green', 'yellow'][i]) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       <label class="sw-hp">PV de la base<select name="h${i}">${[35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map(v => `<option ${(c.hp[i] || 30) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>`;
@@ -103,19 +109,20 @@
     f.querySelectorAll('input[name=mode], input[name=n]').forEach(r => { r.onchange = show; }); show();
     // Al elegir la base se ponen solos sus PV y su aspecto
     const apply = (i, b) => { f['h' + i].value = String(b.hp); if (b.asp) { const r = f.querySelector(`input[name=a${i}][value=${b.asp}]`); if (r) r.checked = true; } };
-    f.querySelectorAll('[data-base]').forEach(inp => {
-      const i = inp.dataset.base, box = f.querySelector(`[data-sug="${i}"]`);
+    f.querySelectorAll('[data-base], [data-leader]').forEach(inp => {
+      const isL = 'leader' in inp.dataset, i = isL ? inp.dataset.leader : inp.dataset.base, box = f.querySelector(`[data-sug="${isL ? 'l' : ''}${i}"]`);
+      const find = isL ? leaderByName : baseByName, load = isL ? loadLeaders : loadBases;
       let list = [];
       const draw = () => {
-        list = suggest(inp.value); const exact = baseByName(inp.value);
+        list = suggest(inp.value, isL ? LEADERS : BASES); const exact = find(inp.value);
         box.hidden = !list.length || (exact && list.length === 1 && list[0] === exact);
-        box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}">${b.img || b.art ? `<img src="${esc(b.img ? B + b.img : b.art)}" alt="" loading="lazy">` : ''}<i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${b.hp} PV${b.epic ? ' · acción épica' : ''} · ${esc(b.setName || b.set)}</small></span></button>`).join('');
+        box.innerHTML = list.map((b, k) => `<button type="button" role="option" data-k="${k}">${b.img || b.art ? `<img src="${esc(b.img ? B + b.img : b.art)}" alt="" loading="lazy">` : ''}<i class="${b.asp || 'none'}"></i><span><b>${esc(b.name)}</b><small>${b.sub ? `${esc(b.sub)} · ` : ''}${isL ? (b.rep ? 'despliegue repetible · ' : '') : `${b.hp} PV${b.epic ? ' · acción épica' : ''} · `}${esc(b.setName || b.set)}</small></span></button>`).join('');
       };
-      const pickB = b => { inp.value = bLabel(b); apply(i, b); box.hidden = true; };
-      inp.oninput = () => { loadBases(); draw(); const b = baseByName(inp.value); if (b) apply(i, b); };
-      inp.onfocus = () => { if (inp.value && !baseByName(inp.value)) draw(); };
+      const pickB = b => { inp.value = bLabel(b); if (!isL) apply(i, b); box.hidden = true; };
+      inp.oninput = () => { load(); draw(); const b = find(inp.value); if (b && !isL) apply(i, b); };
+      inp.onfocus = () => { if (inp.value && !find(inp.value)) draw(); };
       // Enter elige la primera sugerencia (o la que ya coincide) y no envía el formulario
-      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = !box.hidden && list.length ? list[0] : baseByName(inp.value); if (b) pickB(b); inp.blur(); } if (e.key === 'Escape') box.hidden = true; };
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = !box.hidden && list.length ? list[0] : find(inp.value); if (b) pickB(b); inp.blur(); } if (e.key === 'Escape') box.hidden = true; };
       inp.onblur = () => setTimeout(() => { box.hidden = true; }, 150);
       box.onpointerdown = e => e.preventDefault(); // que no se pierda el foco antes de elegir
       box.onclick = e => { const btn = e.target.closest('[data-k]'); if (btn) pickB(list[Number(btn.dataset.k)]); };
@@ -125,10 +132,13 @@
       const fd = new FormData(f), mode = fd.get('mode') === 'ts' ? 'ts' : 'premier', n = mode === 'ts' ? Number(fd.get('n')) || 4 : 2;
       const names = [0, 1, 2, 3].map(i => String(fd.get('p' + i) || '').trim()), hp = [0, 1, 2, 3].map(i => Number(fd.get('h' + i)) || 30), asp = [0, 1, 2, 3].map(i => String(fd.get('a' + i) || 'blue'));
       const base = [0, 1, 2, 3].map(i => String(fd.get('b' + i) || '').trim().slice(0, 60)), bobj = base.map(baseByName);
-      store.set(CFG, JSON.stringify({ mode, n: mode === 'ts' ? n : cfg().n, bo3: !!fd.get('bo3'), names, hp, asp, base }));
+      const lead = [0, 1, 2, 3].map(i => [0, 1].map(k => String(fd.get(`l${i}_${k}`) || '').trim().slice(0, 60)));
+      // Cada líder: nombre (si se ha puesto) y si su despliegue se puede repetir
+      const leadersOf = i => (mode === 'ts' ? [0, 1] : [0]).map(k => { const t = lead[i][k], l = leaderByName(t); return { name: l ? l.name : t || null, rep: !!(l && l.rep) }; });
+      store.set(CFG, JSON.stringify({ mode, n: mode === 'ts' ? n : cfg().n, bo3: !!fd.get('bo3'), names, hp, asp, base, lead }));
       st = { mode, bo3: mode === 'premier' && !!fd.get('bo3'), round: 1, game: 1, score: {}, init: null, tokens: { init: null, blast: null, plan: null }, final: false, done: null, startedAt: Date.now(),
         players: Array.from({ length: n }, (_, i) => ({ id: i + 1, name: names[i] || `Jugador ${i + 1}`, hp: hp[i], asp: asp[i], dmg: 0, force: false, lead: mode === 'ts' ? [false, false] : [false], epic: false, out: false, tok: {},
-          base: bobj[i] ? bobj[i].name : base[i] || null, art: bobj[i] ? (bobj[i].img ? B + bobj[i].img : bobj[i].art || null) : null, baseEpic: bobj[i] ? bobj[i].epic : true })) };
+          leaders: leadersOf(i), base: bobj[i] ? bobj[i].name : base[i] || null, art: bobj[i] ? (bobj[i].img ? B + bobj[i].img : bobj[i].art || null) : null, baseEpic: bobj[i] ? bobj[i].epic : true })) };
       undo = []; save(); askFirst(); render(); keepAwake();
     };
   }
@@ -221,7 +231,13 @@
         <div class="sw-num"><b aria-live="polite">${p.dmg}</b><small>de daño · quedan ${left(p)} PV</small>${b ? `<em class="${b.v > 0 ? 'up' : 'down'}">${b.v > 0 ? '+' : ''}${b.v}</em>` : ''}</div>
         <button class="sz plus" data-z="${p.id}" data-d="1" aria-label="Sumar 1 de daño a ${esc(p.name)}"><span>+</span></button></div>
       <div class="sw-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <footer class="sw-st">${p.lead.map((on, k) => cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', p.lead.length > 1 ? `Líder ${k + 1}` : 'Líder', on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'listo', on ? 'Líder desplegado (toca para deshacer)' : 'Toca al desplegar el líder', on)).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'usada' : 'lista', p.epic ? 'Acción épica de la base usada' : 'Toca al usar la acción épica de la base', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
+      <footer class="sw-st">${p.lead.map((on, k) => {
+        const L = (p.leaders || [])[k] || {}, two = p.lead.length > 1, who = L.name ? `${L.name}: ` : '';
+        const label = two ? `<span class="w">Despliegue ${k + 1}</span><span class="n">Líder ${k + 1}</span>` : '<span class="w">Despliegue líder</span><span class="n">Despliegue</span>';
+        // Despliegue repetible (no es acción épica): solo dice dónde está el líder, nunca queda «usado»
+        if (L.rep) return cell(`data-lead="${p.id}" data-k="${k}"`, `rep ${on ? 'dep' : ''}`, label, on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'en base', `${who}su despliegue se puede repetir`, on);
+        return cell(`data-lead="${p.id}" data-k="${k}"`, on ? 'used' : 'ok', label, on ? '<span class="w">desplegado</span><span class="n">en juego</span>' : 'listo', on ? `${who}líder desplegado (acción épica usada)` : `${who}toca al desplegar el líder`, on);
+      }).join('')}${p.baseEpic === false ? '' : cell(`data-epic="${p.id}"`, p.epic ? 'used' : 'ok', 'Épica<span class="w"> base</span>', p.epic ? 'usada' : 'lista', p.epic ? 'Acción épica de la base usada' : 'Toca al usar la acción épica de la base', p.epic)}${cell(`data-force="${p.id}"`, p.force ? 'force on' : 'force', 'Fuerza', p.force ? 'la tienes' : 'no', p.force ? 'Tiene la Fuerza' : 'No tiene la Fuerza', p.force)}</footer>`}
     </div></section>`;
   }
   function midView() {

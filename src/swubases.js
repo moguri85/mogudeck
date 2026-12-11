@@ -56,4 +56,46 @@ async function bases() {
   }
   return mem && mem.list && mem.list.length ? withBundled(mem.list) : BUNDLED;
 }
-module.exports = { bases, refresh };
+
+// ---------- Líderes ----------
+// Solo hace falta saber si su despliegue es una acción épica (una vez por partida) o se puede repetir
+// (Admiral Trench, Poe Dameron como piloto, Bail Organa…). Así los líderes que salgan se marcan solos.
+function depLine(c) {
+  const e = String(pick(c, 'EpicAction') || '').trim(); if (e) return e;
+  return String(pick(c, 'FrontText', 'Text') || '').split('\n').find(l => /deploy (this leader|him|her|it)/i.test(l)) || '';
+}
+function leaderRep(c) {
+  const d = depLine(c), f = String(pick(c, 'FrontText', 'Text') || '');
+  if (/(^|\n)Action[^:\n]*:\s*Flip this leader/i.test(f)) return true;
+  if (d) return !/^\s*Epic Action/i.test(d);
+  return /flip this leader/i.test(f);
+}
+function shapeLeader(c) {
+  const name = pick(c, 'Name'); if (!name || !/leader/i.test(String(pick(c, 'Type') || ''))) return null;
+  const a = [].concat(pick(c, 'Aspects') || []).map(x => ASP[String(x).toLowerCase()]).filter(Boolean);
+  return { name: String(name), sub: pick(c, 'Subtitle') || null, set: pick(c, 'Set') || '', asp: a[0] || null, rep: leaderRep(c) };
+}
+const BUNDLED_L = (() => { try { return require('./swuleaders.json').leaders || []; } catch (e) { return []; } })();
+let memL = null, busyL = null;
+function mergeL(list) {
+  const out = new Map(BUNDLED_L.map(l => [bkey(l), l]));
+  for (const l of list) if (!out.has(bkey(l))) out.set(bkey(l), l); // las conocidas, como vienen incluidas; las nuevas, de la API
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+async function refreshLeaders() {
+  const r = await fetch(`${API}/cards/search?q=${encodeURIComponent('type:leader')}&format=json`, { headers: UA, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`swu-db ${r.status}`);
+  const j = await r.json();
+  const list = (Array.isArray(j) ? j : j.data || j.cards || []).map(shapeLeader).filter(Boolean);
+  if (!list.length) throw new Error('swu-db no ha devuelto líderes');
+  memL = { at: Date.now(), list }; setSetting('swu_leaders', JSON.stringify(memL));
+  return memL;
+}
+async function leaders() {
+  if (!memL) { try { memL = JSON.parse(setting('swu_leaders') || 'null'); } catch (e) { memL = null; } }
+  if (!memL || Date.now() - memL.at > 86400e3) {
+    if (!busyL) busyL = refreshLeaders().catch(e => { log('warn', `Líderes de SWU (swu-db.com): ${e.message}`); memL = { at: Date.now() - 18 * 3600e3, list: (memL && memL.list) || [] }; return null; }).finally(() => { busyL = null; });
+  }
+  return mergeL((memL && memL.list) || []);
+}
+module.exports = { bases, refresh, leaders, _leaderRep: leaderRep };
