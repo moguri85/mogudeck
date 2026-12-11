@@ -239,7 +239,7 @@ body.poster, body.tableqr { background: #ddd; }
 /* Responsive */
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
-  .sidenav { display: none; position: fixed; inset: 48px 0 auto 0; background: var(--bg); z-index: 9; border-bottom: 1px solid var(--line); max-height: calc(100vh - 48px); overflow: auto; }
+  .sidenav { display: none; position: fixed; inset: 48px 0 auto 0; background: var(--bg); z-index: 9; border-bottom: 1px solid var(--line); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: auto; }
   body.navopen .sidenav { display: flex; }
   .navtoggle { display: block; }
   .userbox a:not(:last-of-type) { display: none; }
@@ -714,7 +714,7 @@ body.public h1.center, .phead h1, .lhead h1, .vhead h1, .thead h1 { font-weight:
 .jbtn-outline:hover { box-shadow: inset 0 0 0 1.5px var(--naranja); color: var(--naranja-ink) !important; }
 body.public .btn { border-radius: 999px; min-height: 40px; background: var(--naranja); }
 body.public .btn.ghost { background: #fff; }
-.jbadge { border-radius: 999px; font: 600 11px var(--font); letter-spacing: .4px; padding: 5px 11px; background: rgba(18,18,18,.78); backdrop-filter: blur(6px); }
+.jbadge { border-radius: 999px; font: 600 11px var(--font); letter-spacing: .4px; padding: 5px 11px; background: rgba(18,18,18,.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .jbadge.live { background: var(--naranja); color: #fff; }
 
 /* Chips de filtro: una fila deslizable */
@@ -1204,7 +1204,7 @@ code.copyable { display: block; margin-top: 8px; padding: 10px 12px; background:
 .signupset legend { font: 500 15px var(--display); padding: 0 6px; }
 @media (max-width: 860px) { .signupset { grid-template-columns: 1fr; } .myev { grid-template-columns: 1fr auto; } .myev .mystate { grid-column: 1 / -1; justify-content: flex-start; } }
 .acard h2, .signbox h2, .authcard h1 { text-transform: none; letter-spacing: .2px; }
-.pmenu > div { z-index: 70; max-height: calc(100vh - 16px); overflow: auto; }
+.pmenu > div { z-index: 70; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; }
 .aform.two { grid-template-columns: 1fr 1fr auto; align-items: end; margin: 6px 0 12px; } @media (max-width: 860px) { .aform.two { grid-template-columns: 1fr; } }
 .deckitem { border-top: 1px solid var(--line); padding: 8px 0; } .deckitem summary { cursor: pointer; }
 .sb-deck { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,.08); }
@@ -1472,7 +1472,8 @@ a.stchip { text-decoration: none !important; }
 .podkills { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 8px; color: #444; }
 
 /* ================= Contador de vidas ================= */
-body.lifep { margin: 0; background: #0d0d0d; color: #fff; height: 100dvh; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+body.lifep { margin: 0; background: #0d0d0d; color: #fff; height: 100dvh; overflow: hidden; -webkit-user-select: none; user-select: none; touch-action: manipulation; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+html:has(body.lifep) { overscroll-behavior: none; } /* Android: sin «tirar para recargar» en mitad de la partida */
 .lf { position: relative; display: flex; flex-direction: column; width: var(--vw, 100vw); height: var(--vh, 100dvh); }
 #life.turn .lf { position: fixed; top: 0; left: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
 .lf-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; height: 44px; box-sizing: border-box; background: #000; }
@@ -1489,7 +1490,7 @@ body.lifep { margin: 0; background: #0d0d0d; color: #fff; height: 100dvh; overfl
 /* Fondo con la ilustración del comandante */
 .lf-p.art { background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.15) 40%, rgba(0,0,0,.55)), var(--art) center / cover no-repeat, var(--c); color: #fff; box-shadow: inset 0 0 0 3px var(--c); }
 .lf-p.art .lf-life b, .lf-p.art header { text-shadow: 0 2px 12px rgba(0,0,0,.8), 0 0 2px #000; }
-.lf-p.art .lf-in footer button { background: rgba(0,0,0,.5); backdrop-filter: blur(2px); }
+.lf-p.art .lf-in footer button { background: rgba(0,0,0,.5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .lf-p.out.art { filter: grayscale(1) brightness(.6); }
 .lf-in header b i { font-style: normal; font-size: 11px; background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 99px; margin-left: 4px; vertical-align: middle; }
 .lf-live { width: 8px; height: 8px; border-radius: 50%; background: #666; } #life.pushing .lf-live { background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
@@ -1923,7 +1924,7 @@ h3.aday { text-transform: none; letter-spacing: 0; font: 600 17px var(--display)
 body.rfbody { --rf-f: 'RF Barlow', 'Barlow Condensed', 'Roboto Flex', system-ui, sans-serif; --rf-d: 'RF Cinzel', Georgia, serif; --rf-dw: 800; --rf-fw: 700;
   overflow: hidden; color: #1d1d1d; font-family: var(--rf-f);
   background: radial-gradient(120vh 90vh at 30% 55%, #fff 0%, #f3f1ee 55%, #e9e6e1 100%); }
-#rf { height: 100vh; display: flex; flex-direction: column; padding: 2.6vh 3.2vw; box-sizing: border-box; }
+#rf { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 2.6vh 3.2vw; box-sizing: border-box; }
 .rf-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 2vw; margin-bottom: 1.6vh; }
 .rf-h small { display: block; color: #f47700; font: 600 2.3vh/1 var(--rf-f); letter-spacing: .02em; }
 .rf-h h1 { margin: .6vh 0 0; font: var(--rf-dw) 5.6vh/1 var(--rf-d); text-transform: uppercase; letter-spacing: .01em; color: #141414; }
@@ -1957,7 +1958,7 @@ body.rfbody { --rf-f: 'RF Barlow', 'Barlow Condensed', 'Roboto Flex', system-ui,
 .rf-results li.new { animation: rfNew 1.6s ease; }
 .rf-tot { margin: 0; color: #9a948a; font: 400 1.9vh var(--rf-f); }
 @media (max-aspect-ratio: 1/1) {
-  body.rfbody { overflow: auto; } #rf { height: auto; min-height: 100vh; padding: 16px; }
+  body.rfbody { overflow: auto; } #rf { height: auto; min-height: 100vh; min-height: 100dvh; padding: 16px; }
   .rf-h { flex-direction: column; align-items: flex-start; } .rf-h small { font-size: 15px; } .rf-h h1 { font-size: 27px; }
   .rf-dots { justify-content: flex-start; max-width: none; } .rf-dots i { width: 22px; height: 30px; border-radius: 5px; }
   .rf-main { grid-template-columns: 1fr; gap: 20px; } .rf-wheel { max-height: none; width: min(calc(100% - 24px), 62vh); justify-self: start; }
@@ -2162,11 +2163,11 @@ body.lifep #life.turn .lf { padding: env(safe-area-inset-right) env(safe-area-in
 .lf-wait .lf-p .lz, .lf-wait .lf-p .lf-tax, .lf-wait .lf-p .lf-tags, .lf-wait .lf-p footer button:not([data-mull]):not([data-art]) { pointer-events: none; opacity: .35; }
 .lf-wait .lf-p .lf-life b { opacity: .6; }
 /* Abierta como app desde la pantalla de inicio del iPhone: el menú de abajo se aparta de la barra de inicio */
-@media (max-width: 860px) and (display-mode: standalone) {
+@supports (-webkit-touch-callout: none) { @media (max-width: 860px) and (display-mode: standalone) {
   .tabbar { padding-bottom: calc(6px + max(env(safe-area-inset-bottom), 24px)); }
   .pub { padding-bottom: calc(var(--tab-h) + 64px + env(safe-area-inset-bottom)); }
   .jfoot { padding-bottom: calc(var(--tab-h) + 48px + env(safe-area-inset-bottom)); }
-}
+} } /* solo iPhone: en Android no hay barra de inicio que esquivar */
 /* ---------- Contador casual: preparar la partida como una página más de la web (claro, con cabecera y menú) ---------- */
 body.lifep .jhead, body.lifep .tabbar { display: none !important; }
 body.lifep .lf-main { padding: 0; margin: 0; max-width: none; }
@@ -2669,3 +2670,7 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
 @container (max-width: 240px) { .sw-in header { padding: 0 34px; } }
 /* teclado abierto en el móvil: fuera la barra de secciones */
 @media (pointer: coarse) { html.kb .tabbar { display: none; } }
+/* iPhone: un campo con letra de menos de 16px hace zoom al tocarlo (en la gestión casi todos son de 13px) */
+@media (pointer: coarse) {
+  body:not(.public):not(.lifep) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea), .vform textarea { font-size: 16px; }
+}
