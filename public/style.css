@@ -2612,7 +2612,11 @@ body.lifep #swu { position: fixed; inset: 0; }
 @container (max-height: 200px) { .sw-bn { display: none; } .sw-s { min-height: 40px; } .sw-s small { display: none; } .sw-in { padding: 6px 8px; } .sw-st { margin: 0 -8px -6px; } .sw-bar { margin: 4px -8px 0; } }
 body.public.lfcas .sw-sp input:not([type=radio]) { min-height: 46px; border: 1px solid #d6d6d6; border-radius: 10px; padding: 0 12px; font: 500 16px var(--font); background: #fff; color: var(--ink); }
 body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border: 1px solid #d6d6d6; padding: 0 8px; font: 600 16px var(--font); background: #fff; }
-.sw .lf-sheet { z-index: 40; position: fixed; inset: 0; } /* fija a la pantalla: en Safari, dentro de la rejilla, podía quedar fuera de sitio y bloquear la partida */
+/* Hojas del contador de SWU: fuera de la rejilla, fijas y en su propia capa (en Safari los paneles se pintaban encima y la partida parecía colgada) */
+.swup .lf-sheet { z-index: 1000; position: fixed; inset: 0; container-type: normal; -webkit-transform: translateZ(0); transform: translateZ(0); isolation: isolate; }
+body.swup.lifep .lf-sheet { inset: 0; } /* las variables de zona segura viven en .sw y la hoja ya no está dentro */
+.sw.ov .sw-st { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(5,6,10,.8); }
+.swup .lf-sheet .lf-sh-in { position: relative; z-index: 1; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 .sw-sheet .jbtn { display: block; width: 100%; min-height: 50px; border: 0; border-radius: 99px; background: #f47700; color: #111; font: 800 17px var(--font); cursor: pointer; margin-top: 8px; }
 .sw-mid.ts { flex-direction: column; gap: 6px; } .sw-mrow, .sw-tray { display: flex; gap: 8px; justify-content: center; width: 100%; }
 .sw-tray .sw-ctok { flex: 1; max-width: 140px; min-height: 40px; }
@@ -2675,3 +2679,4 @@ body.public.lfcas .sw-hp select { min-height: 40px; border-radius: 10px; border:
   body:not(.public):not(.lifep) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea), .vform textarea { font-size: 16px; }
 }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c; } /* colores de aspecto también para las hojas, que van fuera de .sw */

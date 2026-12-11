@@ -318,9 +318,9 @@
     const n = st.players.length, ps = st.players;
     // 1 contra 1: uno enfrente (girado). Twin Suns: la mitad de arriba girada
     const top = n === 2 ? [ps[0]] : n === 3 ? [ps[0]] : [ps[0], ps[1]], bot = n === 2 ? [ps[1]] : n === 3 ? [ps[2], ps[1]] : [ps[3], ps[2]];
-    root.innerHTML = `<div class="sw n${n} ${st.final && !st.done ? 'final' : ''}">
+    root.innerHTML = `<div class="sw n${n} ${st.final && !st.done ? 'final' : ''} ${menu || sheet ? 'ov' : ''}">
       <div class="sw-row top">${top.map(p => panel(p, true)).join('')}</div>${midView()}<div class="sw-row">${bot.map(p => panel(p, false)).join('')}</div>
-      ${menu ? menuView() : ''}${sheetView()}</div>`;
+      </div>${menu ? menuView() : ''}${sheetView()}`; // las hojas, fuera de la rejilla de paneles (Safari las pintaba debajo)
     bind();
   }
   // ---------- Toques ----------
