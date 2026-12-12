@@ -2734,3 +2734,7 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .banchips li { background: #f4f4f4; border-radius: 8px; padding: 5px 9px; font-size: 14px; } .banchips li small { display: block; color: #777; font-size: 12px; }
 .banchips li.warn { background: #fff1e6; outline: 1px dashed #f47700; } .banchips li em { display: block; color: #b45309; font-size: 12px; font-style: normal; }
 .banfs textarea { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* el criterio del desempate se ve también con el torneo en juego */
+.thead.is-live .tmeta.d6meta { display: block; margin: 6px 0 0; }
+.d6meta { line-height: 1.5; }
+.thead.is-live .thead-info .d6meta { order: 9; flex-basis: 100%; }

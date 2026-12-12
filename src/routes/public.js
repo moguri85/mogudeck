@@ -661,6 +661,7 @@ const BR_PUB = { 2: '1-2 · Exhibition / Core', 3: '3 · Upgraded', 4: '4 · Opt
 function banLi(ev) {
   const e = require('../bans').effective(ev), n = e.cards.length + e.commanders.length;
   if (!n && !e.alt) return '';
+  if (!n) return html`<li>En este torneo <a href="#baneos">no valen las cartas de victoria o derrota alternativa</a>.</li>`;
   return html`<li>Además de la lista oficial, en este torneo hay <a href="#baneos">${n} ${n === 1 ? 'baneo' : 'baneos'}${e.alt ? ' y no valen las cartas de victoria o derrota alternativa' : ''}</a>.</li>`;
 }
 function banBox(ev) {
