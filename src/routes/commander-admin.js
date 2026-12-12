@@ -103,6 +103,7 @@ function eventForm(ev, action) {
       <label class="fmtopt"><input type="radio" name="format" value="2hg" ${fmt === '2hg' ? 'checked' : ''}><span><b>Gigante de Dos Cabezas</b><small>Por parejas: dos parejas por mesa, 60 vidas y veneno compartidos, 31 de daño de comandante a la pareja, turnos por pareja. La pareja lleva mazos distintos.</small></span></label>
       ${ev.id && C.rounds(ev.id).length ? html`<small class="warn full">El torneo ya tiene rondas: cambiar la modalidad ahora puede descuadrar la clasificación.</small>` : ''}
     </fieldset>
+    ${banFields(ev)}
     <fieldset class="full fmtpick ffa-only"><legend>Reglamento de mesa</legend>
       <label class="fmtopt"><input type="radio" name="ruleset" value="jupiter" ${rs === 'jupiter' ? 'checked' : ''}><span><b>Júpiter</b><small>El de siempre: al acabar el tiempo se termina la vuelta y muerte súbita; combos limitados hasta un turno.</small></span></label>
       <label class="fmtopt"><input type="radio" name="ruleset" value="d6" ${rs === 'd6' ? 'checked' : ''}><span><b>Budget · desempate 1D6</b><small>Al empezar el torneo se tira 1D6 y ese criterio decide los puestos cuando alguien elimina a varios a la vez o se acaba el tiempo (tras el turno en curso) con varios vivos. Si siguen empatados, otro dado solo entre ellos. Combos de 1 sola iteración, sin victorias ni derrotas alternativas, Piedad de 1 vale por torneo.</small></span></label>
@@ -241,7 +242,7 @@ r.get('/', (req, res) => {
       <div class="stfilter" role="group" aria-label="Mostrar por estado">
         ${[['setup', 'Preparando'], ['running', 'En curso'], ['finished', 'Terminados']].map(([k, l]) => html`<button type="button" class="stpill on" data-st="${k}" aria-pressed="true">${l} <span>${count(k)}</span></button>`)}
       </div>
-      <a class="btn" href="/admin/commander/nuevo">+ Nuevo torneo</a>
+      <span><a class="btn ghost" href="/admin/commander/baneos">Baneos</a> <a class="btn" href="/admin/commander/nuevo">+ Nuevo torneo</a></span>
     </div>
     ${events.length ? html`<div class="evlist">${events.map(e => html`
       <div class="evrow" data-st="${e.status}">
@@ -260,6 +261,55 @@ r.get('/', (req, res) => {
         document.querySelectorAll('.evrow').forEach(function(r){var off=h.indexOf(r.dataset.st)>=0;r.hidden=off;if(!off)any=true});
         var em=document.querySelector('.evempty');if(em)em.hidden=any}
       document.querySelectorAll('.stpill').forEach(function(b){b.onclick=function(){var i=h.indexOf(b.dataset.st);if(i>=0)h.splice(i,1);else h.push(b.dataset.st);try{localStorage.setItem(K,JSON.stringify(h))}catch(e){}apply()}});apply()})();</script>`));
+});
+
+// Bloque «Baneos» del formulario de cada torneo
+function banFields(ev) {
+  const B = require('../bans'), b = B.of(ev), g = B.generic();
+  return html`<fieldset class="full banfs" id="baneos"><legend>Baneos</legend><input type="hidden" name="ban_form" value="1">
+    <p class="small muted full">La lista oficial de Commander se aplica siempre. Aquí decides qué más está baneado en este torneo.</p>
+    <label class="check-inline full"><input type="checkbox" name="ban_generic" value="1" ${b.generic ? 'checked' : ''}> <span>Usar la <b>lista de la tienda</b> (${g.cards.length} ${g.cards.length === 1 ? 'carta' : 'cartas'} y ${g.commanders.length} ${g.commanders.length === 1 ? 'comandante' : 'comandantes'}) · <a href="/admin/commander/baneos" target="_blank">ver o cambiar la lista</a></span></label>
+    <label>Cartas baneadas además en este torneo<textarea name="ban_add" rows="3" spellcheck="false" placeholder="Una por línea, en inglés">${B.toText(b.add)}</textarea></label>
+    <label>Comandantes baneados además en este torneo<textarea name="ban_add_cmd" rows="3" spellcheck="false" placeholder="Una por línea, en inglés">${B.toText(b.addCmd)}</textarea></label>
+    <details class="full"${b.allow.length || b.allowCmd.length ? ' open' : ''}><summary>Permitir en este torneo alguna de la lista de la tienda</summary><div class="grid2">
+      <label>Cartas permitidas<textarea name="ban_allow" rows="2" spellcheck="false">${b.allow.join('\n')}</textarea></label>
+      <label>Comandantes permitidos<textarea name="ban_allow_cmd" rows="2" spellcheck="false">${b.allowCmd.join('\n')}</textarea></label></div></details>
+    <label class="check-inline full"><input type="checkbox" name="ban_alt" value="1" ${b.alt ? 'checked' : ''}> <span>Banear las cartas de <b>victoria o derrota alternativa</b> (las que dicen «you win the game», «you lose the game» o «loses the game»)</span></label>
+  </fieldset>`;
+}
+
+// ---------- Baneos de la tienda (lista genérica para todos los torneos) ----------
+function banPreview(list) {
+  const P = require('../pricedb'), known = P.count() > 0;
+  return list.length ? html`<ul class="banchips">${list.map(c => {
+    const ok = !known || !!P.lookup(c.name);
+    return html`<li class="${ok ? '' : 'warn'}" title="${ok ? '' : 'No la encuentro en la base de cartas: revisa cómo está escrita (en inglés)'}"><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}${ok ? '' : html`<em>¿bien escrita?</em>`}</li>`;
+  })}</ul>` : html`<p class="muted small">Ninguna.</p>`;
+}
+r.get('/baneos', (req, res) => {
+  const B = require('../bans'), g = B.generic();
+  const uses = db.prepare("SELECT id, name, bans FROM cmd_events WHERE status != 'finished' ORDER BY COALESCE(start_date, created_at)").all();
+  send(res, adminPage(req, 'Baneos de Commander', html`
+    <p><a href="/admin/commander">← Volver a Commander</a></p>
+    <section class="panel"><h2>Lista de la tienda</h2>
+      <p class="muted">Vale para todos los torneos de Commander, además de la lista oficial de Commander (esa ya se comprueba sola). Cada torneo puede no usarla, banear algo más o permitir alguna de estas en sus ajustes. Escribe el nombre en inglés, una por línea; si quieres, añade el motivo después de una raya: <code>Sol Ring — rompe el presupuesto</code>.</p>
+      <form method="post" action="/admin/commander/baneos" class="banform">
+        <label>Cartas baneadas <small>No pueden ir en el mazo.</small><textarea name="cards" rows="10" spellcheck="false" placeholder="Dockside Extortionist — demasiado rápido&#10;Smothering Tithe">${B.toText(g.cards)}</textarea></label>
+        <label>Comandantes baneados <small>No pueden ser el comandante, pero sí ir entre las 99.</small><textarea name="commanders" rows="10" spellcheck="false" placeholder="Edgar Markov — demasiado fuerte de comandante">${B.toText(g.commanders)}</textarea></label>
+        <label class="full">Nota para los jugadores (opcional)<textarea name="note" rows="2" placeholder="Por ejemplo: revisamos la lista cada temporada.">${g.note}</textarea></label>
+        <div class="full"><button class="btn">Guardar la lista</button>${g.at ? html` <small class="muted">Última vez: ${localAt(g.at.replace('T', ' ').slice(0, 19))}${g.by ? ` · ${g.by}` : ''}</small>` : ''}</div>
+      </form></section>
+    <section class="panel"><h2>Cómo queda</h2>
+      <div class="banprev"><div><h3>Cartas (${g.cards.length})</h3>${banPreview(g.cards)}</div><div><h3>Comandantes (${g.commanders.length})</h3>${banPreview(g.commanders)}</div></div>
+      <p class="small muted">Los cambios cuentan para los mazos que se validen a partir de ahora. Para revisar los ya guardados, en cada torneo usa «Recalcular todos los mazos con precios de hoy».</p>
+      ${uses.length ? html`<p class="small">Torneos sin terminar: ${uses.map((e, i) => html`${i ? ', ' : ''}<a href="/admin/commander/${e.id}/editar#baneos">${e.name}</a>${B.of(e).generic ? '' : html` <small>(no la usa)</small>`}`)}</p>` : ''}
+    </section>`));
+});
+r.post('/baneos', (req, res) => {
+  const B = require('../bans');
+  const ver = T.keep('version', 'Baneos de la tienda antes de guardar', [{ table: 'settings', where: "key = 'cmd_bans'", params: [] }], { by: (req.user && req.user.username), area: 'Commander', href: '/admin/commander/baneos' });
+  const g = B.saveGeneric(req.body.cards, req.body.commanders, req.body.note, req.user && req.user.username);
+  back(res, T.withUndo('/admin/commander/baneos', ver), `Guardado: ${g.cards.length} cartas y ${g.commanders.length} comandantes`);
 });
 
 r.get('/nuevo', (req, res) => {
@@ -282,6 +332,7 @@ r.post('/', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...eventParams(req.body)).lastInsertRowid;
   saveLife(id, req.body);
   require('../rewards').save(id, req.body);
+  if (req.body.ban_form) require('../bans').save(id, req.body);
   back(res, `/admin/commander/${id}`, 'Evento creado');
 });
 
@@ -601,6 +652,7 @@ r.post('/:id/ajustes', (req, res) => {
     scoring=?, pts_win4=?, pts_win3=?, pts_loss=?, pts_places=?, bracket_max=?, legal_check=?, self_signup=?, max_players=? WHERE id = ?`).run(...eventParams(req.body), ev.id);
   saveLife(ev.id, req.body);
   require('../rewards').save(ev.id, req.body);
+  if (req.body.ban_form) require('../bans').save(ev.id, req.body);
   const up = C.promoteWaitlist(ev.id);
   if (up.length) notifyPromoted(req, C.getEvent(ev.id), up);
   back(res, T.withUndo(req.query.volver === 'lista' ? '/admin/commander' : base(ev), ver), 'Guardado');

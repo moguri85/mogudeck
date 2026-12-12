@@ -770,6 +770,7 @@ function snapshot(eventId) {
     id: ev.id, kind: 'commander', name: ev.name, status: ev.status, scoring: ev.scoring === 'places' ? 'places' : 'size', scoringText: scoringText(ev),
     pts: { win4: ev.pts_win4 ?? 4, win3: ev.pts_win3 ?? 3, loss: ev.pts_loss ?? 0, draw: ev.draw_points ?? 1, places: placesList(ev) }, startDate: ev.start_date, selfReport: !!ev.self_report, budget: ev.budget_cents, bracketMax: ev.bracket_max || null, legalCheck: !!ev.legal_check, budgetExBasics: true, budgetExCommander: !!ev.budget_ex_commander, deckLocked: deckLocked(ev),
     ruleset: isD6(ev) ? 'd6' : 'jupiter', d6: d6Info(ev),
+    bans: (() => { const B = require('./bans'), e = B.effective(ev), sl = l => l.map(c => ({ name: c.name, why: c.why || '' })); return { cards: sl(e.cards), commanders: sl(e.commanders), alt: e.alt, note: e.generic ? B.generic().note : '' }; })(),
     format: two ? '2hg' : 'ffa', teams: two ? teamsOf(eventId).teams.map(t => ({ key: t.key, ids: t.ids, name: t.name })) : null,
     round: last ? last.number : 0, roundKind: last ? last.kind : null, roundsPlanned: roundLimit(eventId),
     timerEnd: last && ev.status !== 'finished' ? last.timer_end : null,
@@ -825,9 +826,14 @@ function setDeckValue(eventId, playerId, result, listText) {
   const { budgetValue } = require('./deckvalue');
   const counted = budgetValue(result, { exCommander: !!ev.budget_ex_commander });
   const br = result.bracket || null;
-  // Reglamento Budget · 1D6: sin cartas de victoria o derrota alternativa
-  if (isD6(ev) && result.legality && (result.altWin || []).length) {
-    result = { ...result, legality: { ...result.legality, ok: false, problems: [...(result.legality.problems || []), { k: 'altwin', msg: `Victoria o derrota alternativa, prohibidas en este torneo: ${result.altWin.join(', ')}` }] } };
+  // Cartas prohibidas en este torneo (lista de la tienda y las propias del torneo) y, si se pide, victoria o derrota alternativa
+  if (result.legality) {
+    const B = require('./bans'), extra = [];
+    const hit = B.check(ev, (result.lines || []).map(l => l.name), (result.lines || []).filter(l => l.commander).map(l => l.name));
+    if (hit.cards.length) extra.push({ k: 'shopban', msg: `Cartas baneadas en este torneo: ${hit.cards.join(', ')}` });
+    if (hit.commanders.length) extra.push({ k: 'cmdban', msg: `Comandante baneado en este torneo: ${hit.commanders.join(', ')} (puede ir en el mazo, pero no como comandante)` });
+    if (B.of(ev).alt && (result.altWin || []).length) extra.push({ k: 'altwin', msg: `Victoria o derrota alternativa, prohibidas en este torneo: ${result.altWin.join(', ')}` });
+    if (extra.length) result = { ...result, legality: { ...result.legality, ok: false, problems: [...(result.legality.problems || []), ...extra] } };
   }
   const detail = { total: result.total, counted, cards: result.cards, commander: result.commander, missing: result.missing, noPrice: result.noPrice,
     legality: result.legality || null, altWin: result.altWin || [],
@@ -878,8 +884,8 @@ function duplicateEvent(eventId, withPlayers) {
         ev.scoring, ev.pts_win4, ev.pts_win3, ev.pts_loss, ev.pts_places, ev.bracket_max, ev.legal_check).lastInsertRowid;
     db.prepare('UPDATE cmd_events SET format = ?, pts_2hg_win = ? WHERE id = ?').run(ev.format || 'ffa', ev.pts_2hg_win ?? 3, id);
     // Reglamento, contador y premios también (el dado del desempate se vuelve a tirar en el torneo nuevo)
-    db.prepare(`UPDATE cmd_events SET ruleset = ?, time_mode = ?, combo_lap = ?, combo_seat = ?, combo_label = ?, life_start = ?, extra_turns = ?, turn_warn = ?, life_auto = ?, rewards = ? WHERE id = ?`)
-      .run(ev.ruleset || 'jupiter', ev.time_mode ?? null, ev.combo_lap ?? 5, ev.combo_seat ?? null, ev.combo_label ?? null, ev.life_start ?? 40, ev.extra_turns ?? 5, ev.turn_warn ?? 5, ev.life_auto ?? 0, ev.rewards ?? null, id);
+    db.prepare(`UPDATE cmd_events SET ruleset = ?, time_mode = ?, combo_lap = ?, combo_seat = ?, combo_label = ?, life_start = ?, extra_turns = ?, turn_warn = ?, life_auto = ?, rewards = ?, bans = ? WHERE id = ?`)
+      .run(ev.ruleset || 'jupiter', ev.time_mode ?? null, ev.combo_lap ?? 5, ev.combo_seat ?? null, ev.combo_label ?? null, ev.life_start ?? 40, ev.extra_turns ?? 5, ev.turn_warn ?? 5, ev.life_auto ?? 0, ev.rewards ?? null, ev.bans ?? null, id);
     if (withPlayers) {
       db.prepare(`INSERT INTO cmd_players (event_id, name, username, user_key, deck, person_key)
         SELECT ?, name, username, user_key, deck, person_key FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL`).run(id, eventId);

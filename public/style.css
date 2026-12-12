@@ -2720,3 +2720,17 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .lf-menu button small { display: block; font-weight: 500; font-size: 12px; opacity: .8; }
 .lf-tb .lf-endb .jbtn.ghost { background: #eee; color: #111; }
 .lf-tbq .lf-turns button { flex: 0 1 auto; min-width: 110px; padding: 0 18px; }
+/* Baneos de Commander */
+.banlist { list-style: none; padding: 0; margin: 6px 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.banlist li { background: #fff4ec; border: 1px solid #f3d9bd; border-radius: 10px; padding: 6px 10px; }
+.banlist li small { display: block; color: #777; font-size: 12px; }
+.banbox h3 { margin: 14px 0 2px; }
+.banform { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .banform .full { grid-column: 1 / -1; }
+.banform label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; } .banform label small { font-weight: 400; color: #777; }
+.banform textarea { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+@media (max-width: 760px) { .banform { grid-template-columns: 1fr; } }
+.banprev { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } @media (max-width: 760px) { .banprev { grid-template-columns: 1fr; } }
+.banchips { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.banchips li { background: #f4f4f4; border-radius: 8px; padding: 5px 9px; font-size: 14px; } .banchips li small { display: block; color: #777; font-size: 12px; }
+.banchips li.warn { background: #fff1e6; outline: 1px dashed #f47700; } .banchips li em { display: block; color: #b45309; font-size: 12px; font-style: normal; }
+.banfs textarea { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }

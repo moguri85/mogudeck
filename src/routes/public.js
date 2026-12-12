@@ -657,6 +657,24 @@ function signupBox(req, ev) {
 
 // Recuadro de requisitos del mazo (presupuesto y/o bracket) en la página pública del evento
 const BR_PUB = { 2: '1-2 · Exhibition / Core', 3: '3 · Upgraded', 4: '4 · Optimized' };
+// Baneos del torneo (además de la lista oficial de Commander)
+function banLi(ev) {
+  const e = require('../bans').effective(ev), n = e.cards.length + e.commanders.length;
+  if (!n && !e.alt) return '';
+  return html`<li>Además de la lista oficial, en este torneo hay <a href="#baneos">${n} ${n === 1 ? 'baneo' : 'baneos'}${e.alt ? ' y no valen las cartas de victoria o derrota alternativa' : ''}</a>.</li>`;
+}
+function banBox(ev) {
+  const B = require('../bans'), e = B.effective(ev);
+  if (!e.cards.length && !e.commanders.length && !e.alt) return '';
+  const note = e.generic ? B.generic().note : '';
+  const list = l => html`<ul class="banlist">${l.map(c => html`<li><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}</li>`)}</ul>`;
+  return html`<section class="panel banbox" id="baneos"><h2>Baneos</h2>
+    <p class="small muted">Además de la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a>.${note ? ` ${note}` : ''}</p>
+    ${e.cards.length ? html`<h3>Cartas</h3><p class="small muted">No pueden ir en el mazo.</p>${list(e.cards)}` : ''}
+    ${e.commanders.length ? html`<h3>Comandantes</h3><p class="small muted">No pueden ser el comandante, pero sí ir entre las 99.</p>${list(e.commanders)}` : ''}
+    ${e.alt ? html`<h3>Victoria o derrota alternativa</h3><p class="small">No valen las cartas que dicen «you win the game», «you lose the game», «target opponent loses the game» o «that player loses the game».</p>` : ''}
+  </section>`;
+}
 function budgetBox(ev) {
   const all = C.players(ev.id).filter(p => p.dropped_round == null);
   const fits = p => p.deck_value_cents != null && (!ev.budget_cents || p.deck_value_cents <= ev.budget_cents)
@@ -673,6 +691,7 @@ function budgetBox(ev) {
       <li>Las <b>tierras básicas no cuentan nunca</b>, estén en el idioma que estén.</li>
       <li>${ev.budget_ex_commander ? html`El <b>comandante no cuenta</b>.` : html`El comandante <b>sí cuenta</b>.`}</li>` : ''}
       ${ev.legal_check ? html`<li>El mazo debe ser <b>legal en Commander</b>: 100 cartas con el comandante, una copia de cada, sin prohibidas y dentro de sus colores.</li>` : ''}
+      ${banLi(ev)}
       ${ev.bracket_max ? html`<li>El <b>bracket</b> se estima con el sistema oficial de brackets de Commander: Game Changers, destrucción masiva de tierras, turnos extra encadenados y combos de dos cartas.</li>` : ''}
       <li>${open ? html`Valida tu mazo <b>antes de que empiece el torneo</b>: elige un preconstruido, pega la lista o sube el CSV de ManaBox y guárdalo en tu ficha.${ev.budget_lock ? ' Una vez empezado ya no se puede cambiar.' : ''}`
     : html`Los mazos se validaron antes de empezar el torneo.`}</li>
@@ -680,6 +699,18 @@ function budgetBox(ev) {
     ${open ? html`<a class="jbtn" href="/valor-mazo?evento=${ev.id}">Validar mi mazo</a>` : ''}</div>
   </section>`;
 }
+
+// Baneos de la tienda para Commander (los de cada torneo salen en su página)
+r.get('/baneos', (req, res) => {
+  const B = require('../bans'), g = B.generic();
+  const list = l => html`<ul class="banlist">${l.map(c => html`<li><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}</li>`)}</ul>`;
+  res.send(String(publicPage('Baneos de Commander', html`<section class="panel banbox"><h1>Baneos de Commander</h1>
+    <p>En los torneos de Commander de ${settings().store_name} se aplica la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a> y, además, esta lista de la tienda. Cada torneo puede cambiarla: mira su página antes de jugar.</p>
+    ${g.note ? html`<p>${g.note}</p>` : ''}
+    <h2>Cartas</h2><p class="small muted">No pueden ir en el mazo.</p>${g.cards.length ? list(g.cards) : html`<p class="muted">Ninguna.</p>`}
+    <h2>Comandantes</h2><p class="small muted">No pueden ser el comandante, pero sí ir entre las 99.</p>${g.commanders.length ? list(g.commanders) : html`<p class="muted">Ninguno.</p>`}
+  </section>`)));
+});
 
 // Commander
 r.get('/commander/:id', (req, res) => {
@@ -704,12 +735,14 @@ r.get('/commander/:id', (req, res) => {
     </div>
     ${signupBox(req, ev)}
     ${(ev.budget_cents || ev.bracket_max || ev.legal_check) && ev.status === 'setup' ? budgetBox(ev) : ''}
+    ${ev.status === 'setup' ? banBox(ev) : ''}
     ${(() => { const R = require('../rewards').lines(ev); return R.lines.length || R.extra ? html`<section class="infobox rwbox"><h2>Inscripción y premios</h2><dl class="rwlist">${R.lines.map(l => html`<div><dt>${l.k}</dt><dd>${l.v}</dd></div>`)}</dl>${R.extra ? html`<p class="rwextra">${R.extra}</p>` : ''}</section>` : ''; })()}
     ${ev.info && ev.status !== 'running' ? html`<section class="infobox"><h2>Información</h2>${infoHtml(`c:${ev.id}`, ev.info)}</section>` : ''}
     ${ev.status === 'setup' ? calBox(`c:${ev.id}`, !!ev.info) : ''}
     <div id="cmd" data-id="${ev.id}"></div>
     ${ev.info && ev.status === 'running' ? html`<section class="infobox after"><h2>Información</h2>${infoHtml(`c:${ev.id}`, ev.info)}</section>` : ''}
     ${(ev.budget_cents || ev.bracket_max || ev.legal_check) && ev.status !== 'setup' ? budgetBox(ev) : ''}
+    ${ev.status !== 'setup' ? banBox(ev) : ''}
     <script>window.__CSNAP = ${json(snap)};</script>
     <script src="/static/ui.js"></script><script src="/static/cmdpick.js"></script><script src="/static/commander.js"></script><script src="/static/cmdac.js"></script>`)));
 });
