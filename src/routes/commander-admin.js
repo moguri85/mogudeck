@@ -269,11 +269,12 @@ function banFields(ev) {
   return html`<fieldset class="full banfs" id="baneos"><legend>Baneos</legend><input type="hidden" name="ban_form" value="1">
     <p class="small muted full">La lista oficial de Commander se aplica siempre. Aquí decides qué más está baneado en este torneo.</p>
     <label class="check-inline full"><input type="checkbox" name="ban_generic" value="1" ${b.generic ? 'checked' : ''}> <span>Usar la <b>lista de la tienda</b> (${g.cards.length} ${g.cards.length === 1 ? 'carta' : 'cartas'} y ${g.commanders.length} ${g.commanders.length === 1 ? 'comandante' : 'comandantes'}) · <a href="/admin/commander/baneos" target="_blank">ver o cambiar la lista</a></span></label>
-    <label>Cartas baneadas además en este torneo<textarea name="ban_add" rows="3" spellcheck="false" placeholder="Una por línea, en inglés">${B.toText(b.add)}</textarea></label>
-    <label>Comandantes baneados además en este torneo<textarea name="ban_add_cmd" rows="3" spellcheck="false" placeholder="Una por línea, en inglés">${B.toText(b.addCmd)}</textarea></label>
+    <label>Cartas baneadas además en este torneo<textarea name="ban_add" rows="3" spellcheck="false" data-banpick="cards" placeholder="Una por línea, en inglés">${B.toText(b.add)}</textarea></label>
+    <label>Comandantes baneados además en este torneo<textarea name="ban_add_cmd" rows="3" spellcheck="false" data-banpick="cmd" placeholder="Una por línea, en inglés">${B.toText(b.addCmd)}</textarea></label>
     <details class="full"${b.allow.length || b.allowCmd.length ? ' open' : ''}><summary>Permitir en este torneo alguna de la lista de la tienda</summary><div class="grid2">
-      <label>Cartas permitidas<textarea name="ban_allow" rows="2" spellcheck="false">${b.allow.join('\n')}</textarea></label>
-      <label>Comandantes permitidos<textarea name="ban_allow_cmd" rows="2" spellcheck="false">${b.allowCmd.join('\n')}</textarea></label></div></details>
+      <label>Cartas permitidas<textarea name="ban_allow" rows="2" spellcheck="false" data-banpick="cards">${b.allow.join('\n')}</textarea></label>
+      <label>Comandantes permitidos<textarea name="ban_allow_cmd" rows="2" spellcheck="false" data-banpick="cmd">${b.allowCmd.join('\n')}</textarea></label></div></details>
+    <script src="/static/banpick.js"></script>
     <label class="check-inline full"><input type="checkbox" name="ban_alt" value="1" ${b.alt ? 'checked' : ''}> <span>Banear las cartas de <b>victoria o derrota alternativa</b> (las que dicen «you win the game», «you lose the game» o «loses the game»)</span></label>
   </fieldset>`;
 }
@@ -286,6 +287,27 @@ function banPreview(list) {
     return html`<li class="${ok ? '' : 'warn'}" title="${ok ? '' : 'No la encuentro en la base de cartas: revisa cómo está escrita (en inglés)'}"><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}${ok ? '' : html`<em>¿bien escrita?</em>`}</li>`;
   })}</ul>` : html`<p class="muted small">Ninguna.</p>`;
 }
+// Autocompletar de los baneos: nombre en inglés (o en otro idioma, que se traduce), con su ilustración
+r.get('/baneos/cartas.json', (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80), onlyCmd = req.query.cmd === '1';
+  const k = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`´]/g, "'").replace(/[%_]/g, '');
+  res.set('Cache-Control', 'no-store');
+  if (k.length < 2) return res.json({ items: [] });
+  const out = [], seen = new Set();
+  const add = (r, from) => { if (!r || seen.has(r.name)) return; seen.add(r.name); out.push({ name: r.name, img: r.art || r.img || null, ci: r.ci || '', cmd: r.cmd === 1, from: from || null }); };
+  try {
+    db.prepare(`SELECT name, MAX(art) art, MAX(img) img, MAX(ci) ci, MAX(cmd) cmd FROM card_prices WHERE key LIKE ? ${onlyCmd ? 'AND cmd = 1' : ''}
+      GROUP BY name ORDER BY MAX(key LIKE ?) DESC, length(name) LIMIT 8`).all('%' + k + '%', k + '%').forEach(r => add(r));
+    if (out.length < 8) {
+      const P = require('../pricedb');
+      for (const t of db.prepare('SELECT key, name FROM card_names WHERE key LIKE ? ORDER BY (key LIKE ?) DESC, length(key) LIMIT 12').all('%' + k + '%', k + '%')) {
+        const r = P.lookup(t.name); if (!r || (onlyCmd && r.cmd !== 1)) continue;
+        add({ ...r, name: r.name }, t.key); if (out.length >= 8) break;
+      }
+    }
+  } catch (e) { /* sin base de cartas todavía */ }
+  res.json({ items: out });
+});
 r.get('/baneos', (req, res) => {
   const B = require('../bans'), g = B.generic();
   const uses = db.prepare("SELECT id, name, bans FROM cmd_events WHERE status != 'finished' ORDER BY COALESCE(start_date, created_at)").all();
@@ -294,11 +316,11 @@ r.get('/baneos', (req, res) => {
     <section class="panel"><h2>Lista de la tienda</h2>
       <p class="muted">Vale para todos los torneos de Commander, además de la lista oficial de Commander (esa ya se comprueba sola). Cada torneo puede no usarla, banear algo más o permitir alguna de estas en sus ajustes. Escribe el nombre en inglés, una por línea; si quieres, añade el motivo después de una raya: <code>Sol Ring — rompe el presupuesto</code>.</p>
       <form method="post" action="/admin/commander/baneos" class="banform">
-        <label>Cartas baneadas <small>No pueden ir en el mazo.</small><textarea name="cards" rows="10" spellcheck="false" placeholder="Dockside Extortionist — demasiado rápido&#10;Smothering Tithe">${B.toText(g.cards)}</textarea></label>
-        <label>Comandantes baneados <small>No pueden ser el comandante, pero sí ir entre las 99.</small><textarea name="commanders" rows="10" spellcheck="false" placeholder="Edgar Markov — demasiado fuerte de comandante">${B.toText(g.commanders)}</textarea></label>
+        <label>Cartas baneadas <small>No pueden ir en el mazo.</small><textarea name="cards" rows="10" spellcheck="false" data-banpick="cards" placeholder="Dockside Extortionist — demasiado rápido&#10;Smothering Tithe">${B.toText(g.cards)}</textarea></label>
+        <label>Comandantes baneados <small>No pueden ser el comandante, pero sí ir entre las 99.</small><textarea name="commanders" rows="10" spellcheck="false" data-banpick="cmd" placeholder="Edgar Markov — demasiado fuerte de comandante">${B.toText(g.commanders)}</textarea></label>
         <label class="full">Nota para los jugadores (opcional)<textarea name="note" rows="2" placeholder="Por ejemplo: revisamos la lista cada temporada.">${g.note}</textarea></label>
         <div class="full"><button class="btn">Guardar la lista</button>${g.at ? html` <small class="muted">Última vez: ${localAt(g.at.replace('T', ' ').slice(0, 19))}${g.by ? ` · ${g.by}` : ''}</small>` : ''}</div>
-      </form></section>
+      </form><script src="/static/banpick.js"></script></section>
     <section class="panel"><h2>Cómo queda</h2>
       <div class="banprev"><div><h3>Cartas (${g.cards.length})</h3>${banPreview(g.cards)}</div><div><h3>Comandantes (${g.commanders.length})</h3>${banPreview(g.commanders)}</div></div>
       <p class="small muted">Los cambios cuentan para los mazos que se validen a partir de ahora. Para revisar los ya guardados, en cada torneo usa «Recalcular todos los mazos con precios de hoy».</p>

@@ -2738,3 +2738,10 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .thead.is-live .tmeta.d6meta { display: block; margin: 6px 0 0; }
 .d6meta { line-height: 1.5; }
 .thead.is-live .thead-info .d6meta { order: 9; flex-basis: 100%; }
+/* Autocompletar de los baneos */
+.bp-wrap { position: relative; display: block; width: 100%; } .bp-wrap textarea { width: 100%; box-sizing: border-box; }
+.bp-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 340px; overflow: auto; background: #fff; border: 1px solid #e4e4e4; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 4px; }
+.bp-it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; background: none; border-radius: 9px; text-align: left; cursor: pointer; font: inherit; color: #111; min-height: 48px; }
+.bp-it.on, .bp-it:hover { background: #fff1e4; }
+.bp-img { width: 56px; height: 40px; flex: none; border-radius: 6px; background: #eee center / cover no-repeat; }
+.bp-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .bp-tx b { font-weight: 700; font-size: 15px; } .bp-tx small { color: #777; font-size: 12px; font-weight: 400; display: flex; align-items: center; gap: 3px; }
