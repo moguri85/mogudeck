@@ -2745,3 +2745,17 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .bp-it.on, .bp-it:hover { background: #fff1e4; }
 .bp-img { width: 56px; height: 40px; flex: none; border-radius: 6px; background: #eee center / cover no-repeat; }
 .bp-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .bp-tx b { font-weight: 700; font-size: 15px; } .bp-tx small { color: #777; font-size: 12px; font-weight: 400; display: flex; align-items: center; gap: 3px; }
+
+/* Interruptor general de la lista de baneos de la tienda */
+.bantoggle form { display: flex; align-items: center; gap: 14px; margin: 0; }
+.bantoggle b { display: block; font-size: 17px; }
+.bantoggle small { display: block; color: var(--muted, #666); margin-top: 2px; }
+.bantoggle.off { background: #fff6ed; border-color: #f4770066; }
+.bswitch { flex: none; position: relative; width: 56px; height: 32px; border-radius: 999px; border: 0; padding: 0; background: #c9c9c9; cursor: pointer; transition: background .2s; }
+.bswitch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform .2s; }
+.bswitch[aria-checked="true"] { background: var(--naranja, #f47700); }
+.bswitch[aria-checked="true"] i { transform: translateX(24px); }
+.bswitch:focus-visible { outline: 3px solid #f4770088; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .bswitch, .bswitch i { transition: none; } }
+.banoff { display: inline-block; margin-left: 6px; font-style: normal; font-size: 13px; color: #a14d00; background: #fff1e2; border-radius: 6px; padding: 1px 7px; }
+.banoffbox { background: #fff1e2; border-left: 4px solid var(--naranja, #f47700); padding: 10px 12px; border-radius: 6px; }

@@ -707,6 +707,7 @@ r.get('/baneos', (req, res) => {
   const list = l => html`<ul class="banlist">${l.map(c => html`<li><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}</li>`)}</ul>`;
   res.send(String(publicPage('Baneos de Commander', html`<section class="panel banbox"><h1>Baneos de Commander</h1>
     <p>En los torneos de Commander de ${settings().store_name} se aplica la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a> y, además, esta lista de la tienda. Cada torneo puede cambiarla: mira su página antes de jugar.</p>
+    ${g.active ? '' : html`<p class="banoffbox">Ahora mismo esta lista <b>no se aplica</b> en ningún torneo. Solo cuentan la lista oficial y lo que diga la página de cada torneo.</p>`}
     ${g.note ? html`<p>${g.note}</p>` : ''}
     <h2>Cartas</h2><p class="small muted">No pueden ir en el mazo.</p>${g.cards.length ? list(g.cards) : html`<p class="muted">Ninguna.</p>`}
     <h2>Comandantes</h2><p class="small muted">No pueden ser el comandante, pero sí ir entre las 99.</p>${g.commanders.length ? list(g.commanders) : html`<p class="muted">Ninguno.</p>`}

@@ -29,10 +29,18 @@ const toText = list => (list || []).map(c => (c.why ? `${c.name} — ${c.why}` :
 function generic() {
   let g = null;
   try { g = JSON.parse(setting('cmd_bans') || 'null'); } catch (e) { g = null; }
-  return { cards: (g && g.cards) || [], commanders: (g && g.commanders) || [], note: (g && g.note) || '', at: (g && g.at) || null, by: (g && g.by) || null };
+  return { cards: (g && g.cards) || [], commanders: (g && g.commanders) || [], note: (g && g.note) || '', at: (g && g.at) || null, by: (g && g.by) || null, active: !g || g.active !== false };
+}
+// Interruptor general: si está apagada, la lista de la tienda no cuenta en ningún torneo (se conserva para volver a encenderla)
+function setActive(on, by) {
+  let g = null;
+  try { g = JSON.parse(setting('cmd_bans') || 'null'); } catch (e) { g = null; }
+  g = { cards: [], commanders: [], note: '', ...(g || {}), active: !!on, at: new Date().toISOString(), by: by || null };
+  setSetting('cmd_bans', JSON.stringify(g));
+  return g;
 }
 function saveGeneric(text, cmdText, note, by) {
-  const g = { cards: parse(text), commanders: parse(cmdText), note: String(note || '').trim().slice(0, 1000), at: new Date().toISOString(), by: by || null };
+  const g = { cards: parse(text), commanders: parse(cmdText), note: String(note || '').trim().slice(0, 1000), active: generic().active, at: new Date().toISOString(), by: by || null };
   setSetting('cmd_bans', JSON.stringify(g));
   return g;
 }
@@ -59,8 +67,8 @@ function merge(shop, allowList, own) {
   return out;
 }
 function effective(ev) {
-  const b = of(ev), g = b.generic ? generic() : { cards: [], commanders: [] };
-  return { cards: merge(g.cards, b.allow, b.add), commanders: merge(g.commanders, b.allowCmd, b.addCmd), alt: b.alt, generic: b.generic };
+  const b = of(ev), shop = generic(), use = b.generic && shop.active, g = use ? shop : { cards: [], commanders: [] };
+  return { cards: merge(g.cards, b.allow, b.add), commanders: merge(g.commanders, b.allowCmd, b.addCmd), alt: b.alt, generic: use };
 }
 
 // Del mazo: cartas baneadas (en cualquier sitio) y comandantes baneados (solo si son el comandante)
@@ -73,4 +81,4 @@ function check(ev, names, commanders) {
   return { cards: hits(eff.cards, names), commanders: hits(eff.commanders, commanders) };
 }
 
-module.exports = { norm, parse, toText, generic, saveGeneric, of, fromBody, save, effective, check };
+module.exports = { norm, parse, toText, generic, saveGeneric, setActive, of, fromBody, save, effective, check };
