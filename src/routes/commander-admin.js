@@ -265,13 +265,16 @@ r.get('/', (req, res) => {
 
 // Bloque «Baneos» del formulario de cada torneo
 function banFields(ev) {
-  const B = require('../bans'), b = B.of(ev), g = B.generic();
-  return html`<fieldset class="full banfs" id="baneos"><legend>Baneos</legend><input type="hidden" name="ban_form" value="1">
+  const B = require('../bans'), b = B.of(ev), g = B.generic(), n = (k, a, c) => `${k} ${k === 1 ? a : c}`;
+  return html`<fieldset class="full banfs ${b.generic ? '' : 'noshop'}" id="baneos"><legend>Baneos</legend><input type="hidden" name="ban_form" value="1">
     <p class="small muted full">La lista oficial de Commander se aplica siempre. Aquí decides qué más está baneado en este torneo.</p>
-    <label class="check-inline full"><input type="checkbox" name="ban_generic" value="1" ${b.generic ? 'checked' : ''}> <span>Usar la <b>lista de la tienda</b> (${g.cards.length} ${g.cards.length === 1 ? 'carta' : 'cartas'} y ${g.commanders.length} ${g.commanders.length === 1 ? 'comandante' : 'comandantes'}) · <a href="/admin/commander/baneos" target="_blank">ver o cambiar la lista</a>${g.active ? '' : html` <em class="banoff">Ahora mismo está desactivada para todos los torneos</em>`}</span></label>
-    <label>Cartas baneadas además en este torneo<textarea name="ban_add" rows="3" spellcheck="false" data-banpick="cards" placeholder="Una por línea, en inglés">${B.toText(b.add)}</textarea></label>
-    <label>Comandantes baneados además en este torneo<textarea name="ban_add_cmd" rows="3" spellcheck="false" data-banpick="cmd" placeholder="Una por línea, en inglés">${B.toText(b.addCmd)}</textarea></label>
-    <details class="full"${b.allow.length || b.allowCmd.length ? ' open' : ''}><summary>Permitir en este torneo alguna de la lista de la tienda</summary><div class="grid2">
+    <label class="banshop full"><input type="checkbox" role="switch" name="ban_generic" value="1" ${b.generic ? 'checked' : ''} onchange="this.closest('.banfs').classList.toggle('noshop', !this.checked)">
+      <span><b class="if-shop">Se aplica la lista de la tienda</b><b class="if-noshop">Solo los baneos de este torneo</b>
+      <small class="if-shop">${n(g.cards.length, 'carta', 'cartas')} y ${n(g.commanders.length, 'comandante', 'comandantes')} de la <a href="/admin/commander/baneos" target="_blank">lista de la tienda</a>, más lo que pongas abajo. Desactívala para usar solo la de este torneo.</small>
+      <small class="if-noshop">La lista de la tienda no cuenta en este torneo: solo la oficial y lo que pongas abajo.</small></span></label>
+    <label><span class="if-shop">Cartas baneadas además en este torneo</span><span class="if-noshop">Cartas baneadas en este torneo</span><textarea name="ban_add" rows="3" spellcheck="false" data-banpick="cards" placeholder="Una por línea, en inglés">${B.toText(b.add)}</textarea></label>
+    <label><span class="if-shop">Comandantes baneados además en este torneo</span><span class="if-noshop">Comandantes baneados en este torneo</span><textarea name="ban_add_cmd" rows="3" spellcheck="false" data-banpick="cmd" placeholder="Una por línea, en inglés">${B.toText(b.addCmd)}</textarea></label>
+    <details class="full if-shop"${b.allow.length || b.allowCmd.length ? ' open' : ''}><summary>Permitir en este torneo alguna de la lista de la tienda</summary><div class="grid2">
       <label>Cartas permitidas<textarea name="ban_allow" rows="2" spellcheck="false" data-banpick="cards">${b.allow.join('\n')}</textarea></label>
       <label>Comandantes permitidos<textarea name="ban_allow_cmd" rows="2" spellcheck="false" data-banpick="cmd">${b.allowCmd.join('\n')}</textarea></label></div></details>
     <script src="/static/banpick.js"></script>
@@ -313,13 +316,6 @@ r.get('/baneos', (req, res) => {
   const uses = db.prepare("SELECT id, name, bans FROM cmd_events WHERE status != 'finished' ORDER BY COALESCE(start_date, created_at)").all();
   send(res, adminPage(req, 'Baneos de Commander', html`
     <p><a href="/admin/commander">← Volver a Commander</a></p>
-    <section class="panel bantoggle ${g.active ? 'on' : 'off'}">
-      <form method="post" action="/admin/commander/baneos/activa">
-        <input type="hidden" name="on" value="${g.active ? '' : '1'}">
-        <button class="bswitch" role="switch" aria-checked="${g.active ? 'true' : 'false'}"><i></i></button>
-        <div><b>${g.active ? 'La lista de la tienda se aplica' : 'La lista de la tienda no se aplica'}</b>
-        <small>${g.active ? 'Cuenta en todos los torneos que la usan. Apágala para quitarla de golpe sin borrarla.' : 'Ningún torneo la tiene en cuenta ahora mismo. Los baneos propios de cada torneo siguen contando.'}</small></div>
-      </form></section>
     <section class="panel"><h2>Lista de la tienda</h2>
       <p class="muted">Vale para todos los torneos de Commander, además de la lista oficial de Commander (esa ya se comprueba sola). Cada torneo puede no usarla, banear algo más o permitir alguna de estas en sus ajustes. Escribe el nombre en inglés, una por línea; si quieres, añade el motivo después de una raya: <code>Sol Ring — rompe el presupuesto</code>.</p>
       <form method="post" action="/admin/commander/baneos" class="banform">
@@ -333,12 +329,6 @@ r.get('/baneos', (req, res) => {
       <p class="small muted">Los cambios cuentan para los mazos que se validen a partir de ahora. Para revisar los ya guardados, en cada torneo usa «Recalcular todos los mazos con precios de hoy».</p>
       ${uses.length ? html`<p class="small">Torneos sin terminar: ${uses.map((e, i) => html`${i ? ', ' : ''}<a href="/admin/commander/${e.id}/editar#baneos">${e.name}</a>${B.of(e).generic ? '' : html` <small>(no la usa)</small>`}`)}</p>` : ''}
     </section>`));
-});
-r.post('/baneos/activa', (req, res) => {
-  const B = require('../bans');
-  const ver = T.keep('version', 'Baneos de la tienda antes de cambiar si se aplican', [{ table: 'settings', where: "key = 'cmd_bans'", params: [] }], { by: (req.user && req.user.username), area: 'Commander', href: '/admin/commander/baneos' });
-  const g = B.setActive(!!req.body.on, req.user && req.user.username);
-  back(res, T.withUndo('/admin/commander/baneos', ver), g.active ? 'La lista de la tienda vuelve a aplicarse' : 'La lista de la tienda ya no se aplica en ningún torneo');
 });
 r.post('/baneos', (req, res) => {
   const B = require('../bans');

@@ -670,7 +670,7 @@ function banBox(ev) {
   const note = e.generic ? B.generic().note : '';
   const list = l => html`<ul class="banlist">${l.map(c => html`<li><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}</li>`)}</ul>`;
   return html`<section class="panel banbox" id="baneos"><h2>Baneos</h2>
-    <p class="small muted">Además de la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a>.${note ? ` ${note}` : ''}</p>
+    <p class="small muted">Además de la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a>.${e.generic ? '' : ' Este torneo no usa la lista de baneos de la tienda.'}${note ? ` ${note}` : ''}</p>
     ${e.cards.length ? html`<h3>Cartas</h3><p class="small muted">No pueden ir en el mazo.</p>${list(e.cards)}` : ''}
     ${e.commanders.length ? html`<h3>Comandantes</h3><p class="small muted">No pueden ser el comandante, pero sí ir entre las 99.</p>${list(e.commanders)}` : ''}
     ${e.alt ? html`<h3>Victoria o derrota alternativa</h3><p class="small">No valen las cartas que dicen «you win the game», «you lose the game», «target opponent loses the game» o «that player loses the game».</p>` : ''}
@@ -707,7 +707,6 @@ r.get('/baneos', (req, res) => {
   const list = l => html`<ul class="banlist">${l.map(c => html`<li><b>${c.name}</b>${c.why ? html`<small>${c.why}</small>` : ''}</li>`)}</ul>`;
   res.send(String(publicPage('Baneos de Commander', html`<section class="panel banbox"><h1>Baneos de Commander</h1>
     <p>En los torneos de Commander de ${settings().store_name} se aplica la <a href="https://mtgcommander.net/index.php/banned-list/" target="_blank" rel="noopener">lista oficial de Commander</a> y, además, esta lista de la tienda. Cada torneo puede cambiarla: mira su página antes de jugar.</p>
-    ${g.active ? '' : html`<p class="banoffbox">Ahora mismo esta lista <b>no se aplica</b> en ningún torneo. Solo cuentan la lista oficial y lo que diga la página de cada torneo.</p>`}
     ${g.note ? html`<p>${g.note}</p>` : ''}
     <h2>Cartas</h2><p class="small muted">No pueden ir en el mazo.</p>${g.cards.length ? list(g.cards) : html`<p class="muted">Ninguna.</p>`}
     <h2>Comandantes</h2><p class="small muted">No pueden ser el comandante, pero sí ir entre las 99.</p>${g.commanders.length ? list(g.commanders) : html`<p class="muted">Ninguno.</p>`}

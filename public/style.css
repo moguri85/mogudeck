@@ -2746,16 +2746,17 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .bp-img { width: 56px; height: 40px; flex: none; border-radius: 6px; background: #eee center / cover no-repeat; }
 .bp-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .bp-tx b { font-weight: 700; font-size: 15px; } .bp-tx small { color: #777; font-size: 12px; font-weight: 400; display: flex; align-items: center; gap: 3px; }
 
-/* Interruptor general de la lista de baneos de la tienda */
-.bantoggle form { display: flex; align-items: center; gap: 14px; margin: 0; }
-.bantoggle b { display: block; font-size: 17px; }
-.bantoggle small { display: block; color: var(--muted, #666); margin-top: 2px; }
-.bantoggle.off { background: #fff6ed; border-color: #f4770066; }
-.bswitch { flex: none; position: relative; width: 56px; height: 32px; border-radius: 999px; border: 0; padding: 0; background: #c9c9c9; cursor: pointer; transition: background .2s; }
-.bswitch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform .2s; }
-.bswitch[aria-checked="true"] { background: var(--naranja, #f47700); }
-.bswitch[aria-checked="true"] i { transform: translateX(24px); }
-.bswitch:focus-visible { outline: 3px solid #f4770088; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .bswitch, .bswitch i { transition: none; } }
-.banoff { display: inline-block; margin-left: 6px; font-style: normal; font-size: 13px; color: #a14d00; background: #fff1e2; border-radius: 6px; padding: 1px 7px; }
-.banoffbox { background: #fff1e2; border-left: 4px solid var(--naranja, #f47700); padding: 10px 12px; border-radius: 6px; }
+/* Baneos de un torneo: usar o no la lista de la tienda */
+.banfs .banshop { display: flex; flex-direction: row; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line, #ddd); cursor: pointer; font-weight: 400; margin-bottom: 6px; }
+.banfs.noshop .banshop { background: #fff6ed; box-shadow: inset 0 0 0 1px #f4770066; }
+.banshop b { display: block; font-size: 16px; }
+.banshop small { display: block; color: var(--muted, #666); font-size: 14px; margin-top: 2px; }
+.banshop input[type=checkbox] { border: 0; box-shadow: none; padding: 0; appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 52px; height: 30px; margin: 0; border-radius: 999px; background: #c9c9c9; cursor: pointer; transition: background .2s; }
+.banshop input[type=checkbox]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform .2s; }
+.banshop input[type=checkbox]:checked { background: var(--naranja, #f47700); }
+.banshop input[type=checkbox]:checked::after { transform: translateX(22px); }
+.banshop input[type=checkbox]:focus-visible { outline: 3px solid #f4770088; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .banshop input, .banshop input::after { transition: none; } }
+.banfs .if-noshop, .banfs.noshop .if-shop { display: none; }
+.banfs.noshop .if-noshop { display: block; }
+.banfs label > span.if-shop, .banfs.noshop label > span.if-noshop { display: inline; }
