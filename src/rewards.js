@@ -27,7 +27,7 @@ function lines(ev) {
   const rw = ev.rewards ? of(ev) : { ...DEF, part_prize: '', raffle: 0, extra: '' }, two = ev.format === '2hg', out = []; // sin configurar: solo la inscripción
   if (ev.price_cents != null) out.push({ k: 'Inscripción', v: ev.price_cents ? `${(ev.price_cents / 100).toLocaleString('es-ES', { minimumFractionDigits: ev.price_cents % 100 ? 2 : 0 })} € por jugador` : 'Gratis' });
   const vale = x => plural(x, 'vale de Piedad Acumulativa', 'vales de Piedad Acumulativa');
-  const part = [rw.part_prize, rw.raffle && rw.part_vales ? vale(rw.part_vales) : ''].filter(Boolean).join(' + ');
+  const part = [rw.part_prize, rw.raffle && rw.part_vales && !rw.pity ? vale(rw.part_vales) : ''].filter(Boolean).join(' + '); // con Piedad acumulativa, jugar no da tickets de más
   if (part) out.push({ k: 'Premio por participar', v: `${part}${rw.part_prize ? ' por jugador' : ''}` });
   if (rw.raffle && rw.win_vales && rw.pity && rw.pity_one && !two) out.push({ k: 'Por victoria', v: `${plural(rw.win_vales, 'ticket extra', 'tickets extra')} para el sorteo por cada partida ganada` });
   else if (rw.raffle && rw.win_vales) out.push({ k: 'Por victoria', v: two ? `cada victoria de pareja da ${vale(rw.win_vales)} a cada miembro de la pareja` : `${vale(rw.win_vales)} por cada mesa ganada` });
@@ -40,6 +40,6 @@ function lines(ev) {
 function raffleCfg(ev) {
   const rw = of(ev);
   return { packs_per: rw.packs_per, prize: rw.raffle_prize, pity: rw.pity ? (rw.pity_one ? 2 : 1) : 0, base: 1,
-    rules: { part: { on: rw.part_vales > 0, n: rw.part_vales || 1 }, win: { on: rw.win_vales > 0, n: rw.win_vales || 1 }, kill: { on: false, n: 1 }, full: { on: false, n: 1 }, top: { on: false, n: 1 }, place: { on: false, n: 0, vals: [3, 2, 1, 0] } } };
+    rules: { part: { on: rw.part_vales > 0 && !rw.pity, n: rw.part_vales || 1 }, win: { on: rw.win_vales > 0, n: rw.win_vales || 1 }, kill: { on: false, n: 1 }, full: { on: false, n: 1 }, top: { on: false, n: 1 }, place: { on: false, n: 0, vals: [3, 2, 1, 0] } } };
 }
 module.exports = { DEF, of, defaults, save, lines, raffleCfg };

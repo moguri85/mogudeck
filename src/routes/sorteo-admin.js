@@ -80,7 +80,7 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
         <fieldset><legend>Tickets</legend>
           <label class="rf-n"><b>Participación base</b> <input type="number" name="base" min="0" max="20" value="${rf.base == null ? 1 : rf.base}"> a cada jugador (solo para este sorteo${rf.pity ? '; no se guarda' : ''})</label>
           <p class="small muted">Y además:</p>
-          ${Object.entries(RF.RULES).map(([k, d]) => html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
+          ${Object.entries(RF.RULES).map(([k, d]) => rf.pity && k === 'part' ? html`<div class="rf-rule"><input type="hidden" name="r_${k}" value=""><input type="hidden" name="n_${k}" value="${rules[k].n}"><p class="small muted"><b>${d.label}</b>: con Piedad acumulativa no da tickets de más (cada uno ya tiene su participación base).</p></div>` : html`<div class="rf-rule"><label class="check-inline"><input type="checkbox" name="r_${k}" value="1" ${rules[k].on ? 'checked' : ''}> <b>${d.label}</b></label>
             ${d.places ? html`<span class="rf-n rf-places">${[1, 2, 3, 4].map(i => html`<label>${i}º +<input type="number" name="v_${k}_${i}" min="0" max="20" value="${rules[k].vals[i - 1]}"></label>`)} <small>${d.help}</small></span>`
               : html`<label class="rf-n">+<input type="number" name="n_${k}" min="0" max="20" value="${rules[k].n}"> ${d.help}</label>`}</div>`)}
           <label class="check-inline rf-inh"><input type="checkbox" name="inherit" value="1" ${rf.inherit ? 'checked' : ''}> <span><b>Sumar los tickets pendientes</b> de cada jugador (los que le sobraron de sorteos anteriores o le dio la tienda). Al acabar este sorteo se gastan.</span></label>
@@ -91,7 +91,7 @@ r.get('/sorteo/:id(\\d+)', (req, res) => {
     <section class="panel"><h2>Jugadores y tickets</h2>
       <p class="small muted">Puedes cambiar los tickets de cualquiera o dejarlo fuera. Lo que toques a mano no se pisa al recalcular. ${rf.save_left !== 0 ? html`Al sortear el último ${rf.prize || 'sobre'}, los tickets que le queden a cada jugador quedan pendientes para próximos sorteos (<a href="/admin/sorteo#tickets">Tickets pendientes</a>).` : 'Lo que sobre al acabar no se guarda.'}</p>
       <div class="tablewrap"><table class="tbl rf-tbl"><thead><tr><th>Jugador</th><th class="num">Por reglas</th><th class="num">Tickets</th><th class="num">Premios</th><th></th></tr></thead><tbody>
-        ${es.map(e => html`<tr class="${e.excluded ? 'dim' : ''}"><td>${e.name}${e.manual ? html` <small class="pill">a mano</small>` : ''}</td><td class="num">${e.ekey.startsWith('x:') ? '—' : `${rf.base == null ? 1 : rf.base} + ${e.auto}${e.inherited ? ` + ${e.inherited} pend.` : ''}`}</td>
+        ${es.map(e => html`<tr class="${e.excluded ? 'dim' : ''}"><td>${e.name}${e.manual ? html` <small class="pill">a mano</small>` : ''}</td><td class="num">${e.ekey.startsWith('x:') ? '—' : `${rf.base == null ? 1 : rf.base} + ${e.auto}${e.inherited ? ` + ${e.inherited} ${rf.pity ? 'vales' : 'pend.'}` : ''}`}</td>
           <td class="num"><form method="post" action="/admin/sorteo/${id}/tickets" class="rf-tk"><input type="hidden" name="k" value="${e.ekey}">
             <input type="number" name="tickets" min="0" max="999" value="${e.tickets}" aria-label="Tickets de ${e.name}">
             <label class="check-inline small"><input type="checkbox" name="fuera" value="1" ${e.excluded ? 'checked' : ''}> fuera</label><button class="btn small ghost">Guardar</button></form></td>

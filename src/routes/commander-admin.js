@@ -80,7 +80,7 @@ function rewardsFields(ev) {
     <label>Inscripción (€ por jugador)<input name="price" value="${ev.price_cents != null ? (ev.price_cents / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="Vacío: no se cobra"></label>
     <label>Premio por participar (lo que se lleva cada uno)<input name="rw_part_prize" value="${rw.part_prize}" maxlength="160" placeholder="p. ej. 1 sobre de la expansión que elijas (máx. 7 €)"></label>
     <label class="check-inline full"><input type="checkbox" name="rw_raffle" value="1" ${rw.raffle ? 'checked' : ''}> <span><b>Sorteo de sobres al acabar</b> (con vales que se ganan jugando)</span></label>
-    <label>Vales por participar<input type="number" name="rw_part_vales" min="0" max="20" value="${rw.part_vales}"></label>
+    <label class="rw-partv">Vales por participar <small>(sin Piedad Acumulativa; con ella, cada uno parte con 1 y solo suman las victorias)</small><input type="number" name="rw_part_vales" min="0" max="20" value="${rw.part_vales}"></label>
     <label><span>Vales por cada victoria<span class="hg-only"> (a cada uno de la pareja)</span></span><input type="number" name="rw_win_vales" min="0" max="20" value="${rw.win_vales}"></label>
     <label>Sobres del sorteo: 1 por cada…<select name="rw_packs_per">${[1, 2, 3, 4, 5, 6, 8, 10].map(x => html`<option value="${x}" ${rw.packs_per === x ? 'selected' : ''}>${x === 1 ? '1 persona inscrita' : `${x} personas inscritas`}</option>`)}</select></label>
     <label>Qué se sortea<input name="rw_raffle_prize" value="${rw.raffle_prize}" maxlength="80" placeholder="sobre de expansión pasada"></label>

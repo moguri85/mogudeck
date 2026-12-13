@@ -149,6 +149,7 @@ function recalc(id) {
   if (started(id)) throw new Error('El sorteo ya ha empezado: los tickets ya no se recalculan (puedes tocarlos a mano)');
   const s = source(r.ref); if (!s) return;
   const rules = rulesOf(r), base = r.base == null ? 1 : r.base;
+  if (r.pity) rules.part = { ...rules.part, on: false }; // Piedad acumulativa: 1 participación + victorias (+ lo que traiga); jugar no da tickets de más
   if (r.packs_per > 0) db.prepare('UPDATE raffles SET packs = ? WHERE id = ?').run(Math.max(1, Math.floor(s.players.length / r.packs_per)), id);
   const bal = r.inherit ? balances() : new Map();
   const cur = new Map(db.prepare('SELECT * FROM raffle_entries WHERE raffle_id = ?').all(id).map(e => [e.ekey, e]));
@@ -161,9 +162,9 @@ function recalc(id) {
     }
   })();
 }
-// Piedad acumulativa (la de Júpiter): 1 participación base, +1 vale por jugar, +1 por mesa ganada, se suman los vales guardados,
+// Piedad acumulativa (la de Júpiter): 1 participación base, +1 por mesa ganada, se suman los vales guardados,
 // 1 sobre por cada 2 jugadores; al que le toca pierde sus vales (sigue con 1) y los demás los guardan para el siguiente torneo
-const PITY = { packs_per: 2, base: 1, rules: { part: { on: true, n: 1 }, win: { on: true, n: 1 }, kill: { on: false, n: 1 }, full: { on: false, n: 1 }, top: { on: false, n: 1 }, place: { on: false, n: 0, vals: [3, 2, 1, 0] } } };
+const PITY = { packs_per: 2, base: 1, rules: { part: { on: false, n: 1 }, win: { on: true, n: 1 }, kill: { on: false, n: 1 }, full: { on: false, n: 1 }, top: { on: false, n: 1 }, place: { on: false, n: 0, vals: [3, 2, 1, 0] } } };
 function applyPity(id) {
   const r = get(id); if (!r) throw new Error('No existe ese sorteo');
   if (started(id)) throw new Error('El sorteo ya ha empezado');
