@@ -106,7 +106,7 @@ r.post('/liga-casual/p/:token/no', (req, res) => {
 });
 
 // ---------- Busco mesa ----------
-const BRL = [['any', 'Cualquier bracket'], ['1', 'Bracket 1'], ['2', 'Bracket 2'], ['3', 'Bracket 3'], ['4', 'Bracket 4'], ['5', 'Bracket 5']];
+const BRL = [['any', 'Cualquier bracket'], ['1', 'Bracket 1 · Exhibition'], ['2', 'Bracket 2 · Battlecruiser'], ['3', 'Bracket 3 · Clash'], ['4', 'Bracket 4 · High-Power'], ['5', 'Bracket 5 · Unlimited']];
 const BR = Object.fromEntries(BRL);
 const dayLabel = d => { const t = new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
 r.get('/busco-mesa', (req, res) => {

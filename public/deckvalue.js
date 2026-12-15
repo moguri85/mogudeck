@@ -78,7 +78,7 @@
   }
 
   const bLabel = n => (n === 2 ? '1-2' : String(n));
-  const BRN = { 2: 'Exhibition / Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
+  const BRN = { 2: 'Exhibition / Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
   // Baneos del torneo (lista de la tienda y los del propio torneo) y victoria alternativa
   const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s*\/\/?\s*/)[0].replace(/\s+/g, ' ').trim();
   function banProblems(r) {
@@ -108,8 +108,8 @@
     if (b.unknown) return `<div class="vbracket"><div class="vb-n"><span>Bracket</span><b>?</b></div><div>No se ha podido calcular ahora mismo${b.error ? ` (${esc(b.error)})` : ''}. Vuelve a calcular en un rato.</div></div>`;
     const why = b.reasons.length ? b.reasons.map(x => `<li>${esc(x.why)}${x.info ? '' : ` → ${x.to}`}</li>`).join('') : '<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y sin cadenas de turnos extra.</li>';
     return `<div class="vbracket b${b.n}"><div class="vb-n"><span>Bracket</span><b>${bLabel(b.n)}</b><small>${BRN[b.n] || ''}</small></div>
-      <div><ul>${why}</ul>${b.gc && b.gc.length ? `<p><b>Game Changers (${b.gc.length}):</b> ${b.gc.map(esc).join(', ')}</p>` : ''}
-      <small class="muted">Estimación automática (${b.source && b.source.includes('spellbook') ? 'Game Changers de Scryfall y combos de Commander Spellbook' : 'Game Changers de Scryfall'}).${b.gc ? '' : ''} El 1 y el 5 dependen de la intención del mazo.</small></div></div>`;
+      <div><ul>${why}</ul>${b.gc && b.gc.length ? `<p><b>Game Changers (${b.gc.length}):</b> ${b.gc.map(n => esc(n) + ((b.fast || []).includes(n) ? ' <small>(maná rápido)</small>' : '')).join(', ')}</p>` : ''}
+      <small class="muted">Estimación automática con los brackets de diciembre de 2026 (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). El 1 depende del tema del mazo.</small></div></div>`;
   }
 
   // Cómo se ha sabido cuál es el comandante, y avisos de la lista

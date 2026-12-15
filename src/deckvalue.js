@@ -435,7 +435,7 @@ function checkLegality(lines, info, cmdInfo) {
   if (total !== 100) problems.push({ k: 'count', msg: `${total} cartas (deben ser 100 contando el comandante)` });
   const dup = lines.filter(l => !l.basic && l.qty > (of(l).maxc || 1));
   if (dup.length) problems.push({ k: 'singleton', msg: `Más de una copia: ${dup.map(l => `${l.qty} × ${l.name}`).join(', ')}` });
-  const banned = lines.filter(l => of(l).leg === 'banned');
+  const banned = lines.filter(l => of(l).leg === 'banned' && !require('./gamechangers').unbanned(l.name)); // Scryfall puede tardar en quitar las desbaneadas
   if (banned.length) problems.push({ k: 'banned', msg: `Prohibidas en Commander: ${banned.map(l => l.name).join(', ')}` });
   const notLegal = lines.filter(l => of(l).leg === 'not_legal');
   if (notLegal.length) problems.push({ k: 'banned', msg: `No legales en Commander: ${notLegal.map(l => l.name).join(', ')}` });

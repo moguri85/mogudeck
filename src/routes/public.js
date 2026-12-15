@@ -656,7 +656,7 @@ function signupBox(req, ev) {
 }
 
 // Recuadro de requisitos del mazo (presupuesto y/o bracket) en la página pública del evento
-const BR_PUB = { 2: '1-2 · Exhibition / Core', 3: '3 · Upgraded', 4: '4 · Optimized' };
+const BR_PUB = { 2: '1-2 · Exhibition / Battlecruiser', 3: '3 · Clash', 4: '4 · High-Power', 5: '5 · Unlimited' };
 // Baneos del torneo (además de la lista oficial de Commander)
 function banLi(ev) {
   const e = require('../bans').effective(ev), n = e.cards.length + e.commanders.length;
@@ -693,7 +693,7 @@ function budgetBox(ev) {
       <li>${ev.budget_ex_commander ? html`El <b>comandante no cuenta</b>.` : html`El comandante <b>sí cuenta</b>.`}</li>` : ''}
       ${ev.legal_check ? html`<li>El mazo debe ser <b>legal en Commander</b>: 100 cartas con el comandante, una copia de cada, sin prohibidas y dentro de sus colores.</li>` : ''}
       ${banLi(ev)}
-      ${ev.bracket_max ? html`<li>El <b>bracket</b> se estima con el sistema oficial de brackets de Commander: Game Changers, destrucción masiva de tierras, turnos extra encadenados y combos de dos cartas.</li>` : ''}
+      ${ev.bracket_max ? html`<li>El <b>bracket</b> se estima con el sistema oficial de brackets de Commander: Game Changers (y cuántos son de maná rápido), destrucción masiva de tierras, más de un turno extra y combos de dos cartas (actualización de diciembre de 2026).</li>` : ''}
       <li>${open ? html`Valida tu mazo <b>antes de que empiece el torneo</b>: elige un preconstruido, pega la lista o sube el CSV de ManaBox y guárdalo en tu ficha.${ev.budget_lock ? ' Una vez empezado ya no se puede cambiar.' : ''}`
     : html`Los mazos se validaron antes de empezar el torneo.`}</li>
     </ul>

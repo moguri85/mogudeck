@@ -60,7 +60,7 @@ function cleanUrl(u) {
 }
 
 // Versión de las reglas que se guardan con cada carta: subirla hace que se recalculen en la siguiente actualización
-const RULES_V = 4;
+const RULES_V = 5; // 5: Game Changers y desbaneos de diciembre de 2026
 // Datos de reglas de una carta de Scryfall: tipo, identidad de color, si puede ser comandante y cómo se empareja
 function rulesInfo(c) {
   const face = (c.card_faces && c.card_faces[0]) || c;

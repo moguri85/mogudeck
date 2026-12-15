@@ -117,7 +117,7 @@ function eventForm(ev, action) {
       <span class="small muted">Las tierras básicas no cuentan nunca (en cualquier idioma).</span>
       <label class="check-inline"><input type="checkbox" name="budget_ex_commander" value="1" ${ev.budget_ex_commander ? 'checked' : ''}> No cuenta el comandante</label>
       <label class="check-inline"><input type="checkbox" name="budget_lock" value="1" ${ev.budget_lock ?? 1 ? 'checked' : ''}> El mazo queda cerrado al empezar el torneo</label></div>
-    <label>Bracket máximo<select name="bracket_max">${sel(ev.bracket_max || '', [['', 'Sin límite'], ['2', '1-2 · Exhibition / Core'], ['3', '3 · Upgraded'], ['4', '4 · Optimized']])}</select>
+    <label>Bracket máximo<select name="bracket_max">${sel(ev.bracket_max || '', [['', 'Sin límite'], ['2', '1-2 · Exhibition / Battlecruiser'], ['3', '3 · Clash'], ['4', '4 · High-Power']])}</select>
       <small class="muted">Se estima al validar cada mazo (Game Changers, destrucción masiva de tierras, turnos extra y combos de dos cartas).</small></label>
     <label class="check-inline"><input type="checkbox" name="legal_check" value="1" ${ev.legal_check ? 'checked' : ''}> Exigir mazo legal: 100 cartas, una copia de cada, sin prohibidas y dentro de los colores del comandante</label>
     <label>Rondas previstas (se pueden jugar menos; nunca más de las que da el suizo)<input type="number" name="rounds_planned" min="1" max="6" value="${ev.rounds_planned || 4}"></label>
@@ -219,16 +219,16 @@ function saveLife(id, b) {
 const ptsN = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Math.min(Math.max(Math.round(Number(v)), 0), 20));
 
 // Bracket estimado de un mazo, con los motivos
-const BR_NAMES = { 2: 'Core (o Exhibition)', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
+const BR_NAMES = { 2: 'Battlecruiser (o Exhibition)', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
 function bracketBox(b, max) {
   if (b.unknown || b.n == null) return html`<section class="panel brbox"><div class="brn"><span>Bracket estimado</span><b>?</b></div><div><p>No se pudo calcular${b.error ? ` (${b.error})` : ''}. Guarda la lista otra vez o usa «Recalcular todos los mazos».</p></div></section>`;
   const over = max && b.n > Math.max(max, 2);
   return html`<section class="panel brbox ${over ? 'over' : ''}"><div class="brn"><span>Bracket estimado</span><b>${b.n === 2 ? '1-2' : b.n}</b><small>${BR_NAMES[b.n] || ''}</small></div>
-    <div><ul>${b.reasons.length ? b.reasons.map(r => html`<li>${r.why}${r.info ? '' : ` → bracket ${r.to}`}</li>`) : html`<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y sin cadenas de turnos extra.</li>`}</ul>
-      ${b.gc && b.gc.length ? html`<p class="small"><b>Game Changers:</b> ${b.gc.join(', ')}</p>` : ''}
+    <div><ul>${b.reasons.length ? b.reasons.map(r => html`<li>${r.why}${r.info ? '' : ` → bracket ${r.to}`}</li>`) : html`<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y como mucho un turno extra.</li>`}</ul>
+      ${b.gc && b.gc.length ? html`<p class="small"><b>Game Changers:</b> ${b.gc.map(n => (b.fast || []).includes(n) ? `${n} (maná rápido)` : n).join(', ')}</p>` : ''}
       ${b.tutors && b.tutors.length ? html`<p class="small muted">Tutores: ${b.tutors.join(', ')}</p>` : ''}
       ${over ? html`<p class="warn">Por encima del bracket máximo del torneo (${max === 2 ? '1-2' : max}).</p>` : ''}
-      <p class="small muted">Estimación automática (${b.source && b.source.includes('spellbook') ? 'Game Changers de Scryfall y combos de Commander Spellbook' : 'Game Changers de Scryfall'}). El 1 y el 5 dependen de la intención del mazo y no se deducen solos.</p></div></section>`;
+      <p class="small muted">Estimación automática con los brackets de diciembre de 2026 (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). El 1 depende del tema del mazo y no se deduce solo.</p></div></section>`;
 }
 
 // ---------- Lista ----------
