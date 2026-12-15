@@ -12,16 +12,21 @@ const CATS = {
 };
 // Ya no son Game Changers (diciembre de 2026) y cartas que han dejado de estar prohibidas
 const REMOVED = ['Biorhythm', 'Coalition Victory', 'Consecrated Sphinx', 'Panoptic Mirror'];
+// Entraron en diciembre de 2026 (con las reglas antiguas no cuentan)
+const ADDED = ['Griselbrand', 'Sylvan Primordial', 'Entomb', 'Demonic Consultation', 'Tainted Pact', 'Displacer Kitten', 'Mana Drain', 'Mox Opal', 'Mox Amber', 'Gemstone Caverns'];
 const UNBANNED = ['Griselbrand', 'Sylvan Primordial'];
 
 const k = n => String(n || '').split(/\s*\/\/?\s*/)[0].trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const CAT = new Map();
 for (const [c, v] of Object.entries(CATS)) for (const n of v.cards) CAT.set(k(n), c);
-const OUT = new Set(REMOVED.map(k)), LEGAL = new Set(UNBANNED.map(k));
+const OUT = new Set(REMOVED.map(k)), IN = new Set(ADDED.map(k)), LEGAL = new Set(UNBANNED.map(k));
 
-const isGC = (name, flag) => CAT.has(k(name)) || (!!flag && !OUT.has(k(name)));
+// rules: 'new' (diciembre de 2026) o 'old' (octubre de 2025)
+const isGC = (name, flag, rules = 'new') => rules === 'old'
+  ? (OUT.has(k(name)) || ((!!flag || CAT.has(k(name))) && !IN.has(k(name))))
+  : CAT.has(k(name)) || (!!flag && !OUT.has(k(name)));
 const category = name => CAT.get(k(name)) || null;
 const isFast = name => CAT.get(k(name)) === 'fast';
 const unbanned = name => LEGAL.has(k(name));
 const count = () => CAT.size;
-module.exports = { AT, CATS, REMOVED, UNBANNED, isGC, category, isFast, unbanned, count };
+module.exports = { AT, CATS, REMOVED, ADDED, UNBANNED, isGC, category, isFast, unbanned, count };

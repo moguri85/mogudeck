@@ -10,7 +10,14 @@ const G = require('./gamechangers');
 const NAMES = {
   1: ['Exhibition', 'Exhibición'], 2: ['Battlecruiser', 'Battlecruiser'], 3: ['Clash', 'Clash'], 4: ['High-Power', 'Alto nivel'], 5: ['Unlimited', 'Sin límites'],
 };
-const label = n => (NAMES[n] ? `${n} · ${NAMES[n][0]}` : String(n));
+const OLD_NAMES = { 1: ['Exhibition', 'Exhibición'], 2: ['Core', 'Básico'], 3: ['Upgraded', 'Mejorado'], 4: ['Optimized', 'Optimizado'], 5: ['cEDH', 'Competitivo'] };
+// Qué reglas de brackets se usan: 'new' (diciembre de 2026) u 'old' (octubre de 2025). La tienda elige la predeterminada y cada torneo puede fijar la suya
+const RULES = { new: 'Brackets nuevos (diciembre de 2026)', old: 'Brackets antiguos (octubre de 2025)' };
+const norm = r => (r === 'old' ? 'old' : 'new');
+const defaultRules = () => norm(require('./db').setting('bracket_rules'));
+const rulesOf = ev => (ev && (ev.bracket_rules === 'old' || ev.bracket_rules === 'new') ? ev.bracket_rules : defaultRules());
+const names = rules => (norm(rules) === 'old' ? OLD_NAMES : NAMES);
+const label = (n, rules = 'new') => (names(rules)[n] ? `${n} · ${names(rules)[n][0]}` : String(n));
 
 // Destrucción masiva de tierras (lista oficial y cartas de efecto equivalente), por si Spellbook no responde
 const MLD = new Set([
@@ -50,13 +57,13 @@ async function spellbook(commanders, main) {
 async function estimate(lines) {
   const commanders = lines.filter(l => l.commander).map(l => l.name);
   const main = lines.filter(l => !l.commander);
-  const out = { gc: [], mld: [], et: [], combos: [], banned: [], tutors: [], source: null, error: null };
+  const out = { gcFlag: [], mld: [], et: [], combos: [], banned: [], tutors: [], source: null, error: null };
   const addU = (arr, n) => { if (!arr.some(x => x.toLowerCase() === n.toLowerCase())) arr.push(n); };
   // 1) Datos propios (base de Scryfall): Game Changers oficiales, turnos extra y destrucción masiva de tierras
   const known = lines.filter(l => l.info && l.info.gc != null);
   for (const l of lines) {
     const i = l.info || {};
-    if (G.isGC(l.name, i.gc)) addU(out.gc, l.name);
+    if (i.gc || G.category(l.name) || G.REMOVED.includes(l.name)) addU(out.gcFlag, l.name);
     if (i.et) addU(out.et, l.name);
     if (MLD.has(l.name.toLowerCase())) addU(out.mld, l.name);
   }
@@ -68,7 +75,7 @@ async function estimate(lines) {
     for (const c of sb.cards) {
       const n = c.card && c.card.name;
       if (!n) continue;
-      if (G.isGC(n, c.gameChanger)) addU(out.gc, n);
+      if (c.gameChanger || G.category(n) || G.REMOVED.includes(n)) addU(out.gcFlag, n);
       if (c.massLandDenial) addU(out.mld, n);
       if (c.extraTurn) addU(out.et, n);
       if (c.banned && !G.unbanned(n)) addU(out.banned, n);
@@ -83,8 +90,21 @@ async function estimate(lines) {
     log('warn', 'Bracket (Commander Spellbook): ' + e.message);
   }
   // Sin ninguna fuente no se puede saber: mejor decirlo que dar un 1-2 falso
-  if (!out.source) return { n: null, label: '?', unknown: true, maybeOne: false, reasons: [], ...out };
+  if (!out.source) return { n: null, label: '?', unknown: true, maybeOne: false, reasons: [], rules: 'new', gc: [], ...out, both: null };
   for (const l of lines) if (l.info && l.info.tut) out.tutors.push(l.name);
+  // Se calcula con las dos reglas a la vez (una sola consulta a Spellbook); cada sitio usa la que toque
+  const both = { new: judge(out, 'new'), old: judge(out, 'old') };
+  return { ...both[defaultRules()], both };
+}
+// Las flags de Game Changer de Scryfall/Spellbook se filtran con la lista oficial de cada versión
+function gcList(out, rules) {
+  const flag = new Set(out.gcFlag);
+  return out.gcFlag.filter(n => G.isGC(n, flag.has(n), rules));
+}
+// Bracket con unas reglas: devuelve { n, label, rules, reasons, gc, fast, ... }
+function judge(data, rules) {
+  const out = { ...data, gc: gcList(data, rules), fast: [] };
+  if (rules === 'old') return judgeOld(out);
 
   // Reglas de los brackets (actualización de diciembre de 2026):
   //  1-2 (Exhibition, Battlecruiser): sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas, como mucho 1 turno extra.
@@ -107,7 +127,30 @@ async function estimate(lines) {
   else if (out.et.length === 2) reasons.push({ info: true, to: n, why: `2 cartas de turnos extra: si la idea es jugar más de un turno extra por partida, es bracket 4` });
   if (out.banned.length) reasons.push({ info: true, to: n, why: `cartas prohibidas en Commander: ${out.banned.join(', ')}` });
   if (!out.source.includes('spellbook')) reasons.push({ info: true, to: n, why: 'sin datos de combos (Commander Spellbook no ha respondido): el bracket podría ser mayor' });
-  return { n, label: label(n), maybeOne: n === 2, reasons, ...out };
+  return { ...out, n, label: label(n, 'new'), rules: 'new', maybeOne: n === 2, reasons };
+}
+// Reglas de octubre de 2025 (las de antes de diciembre de 2026)
+function judgeOld(out) {
+  const reasons = [];
+  let n = 2;
+  const up = (to, why) => { reasons.push({ to, why }); n = Math.max(n, to); };
+  if (out.gc.length > 3) up(4, `${out.gc.length} Game Changers (más de 3)`);
+  else if (out.gc.length) up(3, `${out.gc.length} Game Changer${out.gc.length > 1 ? 's' : ''}`);
+  if (out.mld.length) up(4, `destrucción masiva de tierras (${out.mld.join(', ')})`);
+  const early = out.combos.filter(c => c.definite && c.speed >= 4);
+  if (early.length) up(4, `combo${early.length > 1 ? 's' : ''} de dos cartas rápido${early.length > 1 ? 's' : ''}: ${early.map(c => c.cards.join(' + ')).join('; ')}`);
+  else if (out.combos.length) up(3, `combo${out.combos.length > 1 ? 's' : ''} de dos cartas: ${out.combos.map(c => c.cards.join(' + ')).join('; ')}`);
+  if (out.et.length >= 3) up(4, `${out.et.length} cartas de turnos extra (se pueden encadenar)`);
+  else if (out.et.length === 2) up(3, `2 cartas de turnos extra`);
+  if (out.banned.length) reasons.push({ info: true, to: n, why: `cartas prohibidas en Commander: ${out.banned.join(', ')}` });
+  if (!out.source.includes('spellbook')) reasons.push({ info: true, to: n, why: 'sin datos de combos (Commander Spellbook no ha respondido): el bracket podría ser mayor' });
+  return { ...out, n, label: label(n, 'old'), rules: 'old', maybeOne: n === 2, reasons };
+}
+// El bracket de un resultado con unas reglas concretas (los resultados viejos solo traen uno)
+function pick(b, rules) {
+  if (!b) return null;
+  const r = norm(rules);
+  return (b.both && b.both[r]) || b;
 }
 
-module.exports = { estimate, label, NAMES };
+module.exports = { estimate, label, names, NAMES, OLD_NAMES, RULES, rulesOf, defaultRules, pick, norm };

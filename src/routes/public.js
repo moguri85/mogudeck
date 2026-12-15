@@ -656,7 +656,8 @@ function signupBox(req, ev) {
 }
 
 // Recuadro de requisitos del mazo (presupuesto y/o bracket) en la página pública del evento
-const BR_PUB = { 2: '1-2 · Exhibition / Battlecruiser', 3: '3 · Clash', 4: '4 · High-Power', 5: '5 · Unlimited' };
+const BR_PUBS = { new: { 2: '1-2 · Exhibition / Battlecruiser', 3: '3 · Clash', 4: '4 · High-Power', 5: '5 · Unlimited' }, old: { 2: '1-2 · Exhibition / Core', 3: '3 · Upgraded', 4: '4 · Optimized', 5: '5 · cEDH' } };
+const brPub = (ev, n) => BR_PUBS[require('../bracket').rulesOf(ev)][n] || n;
 // Baneos del torneo (además de la lista oficial de Commander)
 function banLi(ev) {
   const e = require('../bans').effective(ev), n = e.cards.length + e.commanders.length;
@@ -685,7 +686,7 @@ function budgetBox(ev) {
   const open = ev.status === 'setup';
   return html`<section class="budgetbox" id="presupuesto">
     <div class="bb-amount">${ev.budget_cents ? html`<span>Presupuesto máximo del mazo</span><b>${money(ev.budget_cents)}</b>` : ''}
-      ${ev.bracket_max ? html`<span>Bracket máximo</span><b class="${ev.budget_cents ? 'bb-sub' : ''}">${BR_PUB[ev.bracket_max] || ev.bracket_max}</b>` : ''}
+      ${ev.bracket_max ? html`<span>Bracket máximo</span><b class="${ev.budget_cents ? 'bb-sub' : ''}">${brPub(ev, ev.bracket_max)}</b>` : ''}
       ${all.length ? html`<small>${ok} de ${all.length} mazos validados</small>` : ''}</div>
     <div class="bb-rules"><h2>Cómo se calcula</h2><ul>
       ${ev.budget_cents ? html`<li>Se suma el precio de <b>la impresión más barata</b> de cada carta en Cardmarket (${pricedb.status().source === 'scryfall' ? 'el que publica Scryfall' : { avg: 'precio medio de venta', trend: 'precio de tendencia', low: 'precio más bajo', avg7: 'media de 7 días', avg30: 'media de 30 días' }[pricedb.status().source]})${at ? `, con precios del ${fmtDay(at)}` : ''}. Da igual la edición que tengas.</li>
@@ -693,7 +694,9 @@ function budgetBox(ev) {
       <li>${ev.budget_ex_commander ? html`El <b>comandante no cuenta</b>.` : html`El comandante <b>sí cuenta</b>.`}</li>` : ''}
       ${ev.legal_check ? html`<li>El mazo debe ser <b>legal en Commander</b>: 100 cartas con el comandante, una copia de cada, sin prohibidas y dentro de sus colores.</li>` : ''}
       ${banLi(ev)}
-      ${ev.bracket_max ? html`<li>El <b>bracket</b> se estima con el sistema oficial de brackets de Commander: Game Changers (y cuántos son de maná rápido), destrucción masiva de tierras, más de un turno extra y combos de dos cartas (actualización de diciembre de 2026).</li>` : ''}
+      ${ev.bracket_max ? (require('../bracket').rulesOf(ev) === 'old'
+        ? html`<li>El <b>bracket</b> se estima con los <b>brackets antiguos</b> de Commander (octubre de 2025): Game Changers, destrucción masiva de tierras, turnos extra encadenados y combos de dos cartas.</li>`
+        : html`<li>El <b>bracket</b> se estima con los <b>brackets nuevos</b> de Commander (diciembre de 2026): Game Changers (y cuántos son de maná rápido), destrucción masiva de tierras, más de un turno extra y combos de dos cartas.</li>`) : ''}
       <li>${open ? html`Valida tu mazo <b>antes de que empiece el torneo</b>: elige un preconstruido, pega la lista o sube el CSV de ManaBox y guárdalo en tu ficha.${ev.budget_lock ? ' Una vez empezado ya no se puede cambiar.' : ''}`
     : html`Los mazos se validaron antes de empezar el torneo.`}</li>
     </ul>
@@ -728,7 +731,7 @@ r.get('/commander/:id', (req, res) => {
         <p class="tmeta">${snap.players} jugadores · mesas de 4 y 3 · en cada mesa empieza quien aparece 1º</p>
         <p class="tmeta">Puntos: ${snap.scoringText}</p>
         ${snap.d6 ? html`<p class="tmeta d6meta"><span class="d6die sm" aria-hidden="true">${snap.d6.crit || '?'}</span> Desempate de mesa: ${snap.d6.crit ? html`<b>${snap.d6.name}</b> (${snap.d6.help})` : 'se tira 1D6 al empezar el torneo'}</p>` : ''}
-        ${ev.budget_cents || ev.bracket_max ? html`<p class="budgetline">${ev.budget_cents ? html`Mazo de máximo <b>${money(ev.budget_cents)}</b>` : ''}${ev.budget_cents && ev.bracket_max ? ' · ' : ''}${ev.bracket_max ? html`Bracket máximo <b>${ev.bracket_max === 2 ? '1-2' : ev.bracket_max}</b>` : ''} · <a href="#presupuesto">cómo se calcula</a></p>` : ''}
+        ${ev.budget_cents || ev.bracket_max ? html`<p class="budgetline">${ev.budget_cents ? html`Mazo de máximo <b>${money(ev.budget_cents)}</b>` : ''}${ev.budget_cents && ev.bracket_max ? ' · ' : ''}${ev.bracket_max ? html`Bracket máximo <b>${brPub(ev, ev.bracket_max)}</b>` : ''} · <a href="#presupuesto">cómo se calcula</a></p>` : ''}
         <div class="thead-cta">${ev.price_cents != null && ev.status === 'setup' ? html`<span class="tcard-price big">${money(ev.price_cents)}</span>` : ''}
           ${ev.self_signup && ev.status === 'setup' ? html`<a class="jbtn big" href="#apuntarse">Inscripción</a>` : ''}
           ${ev.melee_tournament_id && ev.status === 'setup' ? html`<a class="jbtn big" href="${melee.urls(ev.melee_tournament_id).view}" rel="noopener">Inscribirme en Melee</a>` : ''}</div>
@@ -999,7 +1002,7 @@ r.get('/valor-mazo', (req, res) => {
       </section>
       <section id="vres" class="vres"></section>
     </div>
-    <script>window.__VM = ${json({ event: Number(req.query.evento) || null })};</script>
+    <script>window.__VM = ${json({ event: Number(req.query.evento) || null, bracketRules: require('../bracket').defaultRules() })};</script>
     <script src="/static/ui.js"></script><script src="/static/precons.js"></script><script src="/static/deckvalue.js"></script>`)));
 });
 
@@ -1035,7 +1038,7 @@ r.post('/commander/:id/valor', (req, res) => {
   if (clash) return res.status(400).json({ error: clash, tok });
   const counted = C.setDeckValue(ev.id, p.id, j.result, j.text);
   C.activity(ev.id, p.id, 'mazo', `${j.result.commander || ''} · ${counted.toFixed(2)} €`, req);
-  const br = j.result.bracket ? j.result.bracket.n : null;
+  const BK = require('../bracket'), bb = BK.pick(j.result.bracket, BK.rulesOf(ev)), br = bb ? bb.n : null;
   res.json({ ok: true, tok, counted, bracket: br, illegal: !!(ev.legal_check && j.result.legality && !j.result.legality.ok), over: ev.budget_cents ? Math.round(counted * 100) > ev.budget_cents : false,
     overBracket: !!(ev.bracket_max && br && br > Math.max(ev.bracket_max, 2)) });
 });

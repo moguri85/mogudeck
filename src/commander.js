@@ -83,6 +83,7 @@ addColumn('cmd_events', 'pts_loss', 'INTEGER DEFAULT 0');
 addColumn('cmd_events', 'pts_places', "TEXT DEFAULT '3,2,1,0'");
 addColumn('cmd_seats', 'place', 'INTEGER');
 addColumn('cmd_events', 'bracket_max', 'INTEGER');
+addColumn('cmd_events', 'bracket_rules', 'TEXT'); // brackets nuevos (diciembre de 2026) o antiguos; vacío: los de la tienda
 addColumn('cmd_players', 'deck_bracket', 'INTEGER');
 addColumn('cmd_events', 'avoid_regulars', 'INTEGER DEFAULT 1');
 addColumn('cmd_pods', 'reported_at', 'TEXT');
@@ -768,7 +769,7 @@ function snapshot(eventId) {
   const cur = roundsOut[roundsOut.length - 1];
   return {
     id: ev.id, kind: 'commander', name: ev.name, status: ev.status, scoring: ev.scoring === 'places' ? 'places' : 'size', scoringText: scoringText(ev),
-    pts: { win4: ev.pts_win4 ?? 4, win3: ev.pts_win3 ?? 3, loss: ev.pts_loss ?? 0, draw: ev.draw_points ?? 1, places: placesList(ev) }, startDate: ev.start_date, selfReport: !!ev.self_report, budget: ev.budget_cents, bracketMax: ev.bracket_max || null, legalCheck: !!ev.legal_check, budgetExBasics: true, budgetExCommander: !!ev.budget_ex_commander, deckLocked: deckLocked(ev),
+    pts: { win4: ev.pts_win4 ?? 4, win3: ev.pts_win3 ?? 3, loss: ev.pts_loss ?? 0, draw: ev.draw_points ?? 1, places: placesList(ev) }, startDate: ev.start_date, selfReport: !!ev.self_report, budget: ev.budget_cents, bracketMax: ev.bracket_max || null, bracketRules: require('./bracket').rulesOf(ev), legalCheck: !!ev.legal_check, budgetExBasics: true, budgetExCommander: !!ev.budget_ex_commander, deckLocked: deckLocked(ev),
     ruleset: isD6(ev) ? 'd6' : 'jupiter', d6: d6Info(ev),
     bans: (() => { const B = require('./bans'), e = B.effective(ev), sl = l => l.map(c => ({ name: c.name, why: c.why || '' })); return { cards: sl(e.cards), commanders: sl(e.commanders), alt: e.alt, note: e.generic ? B.generic().note : '' }; })(),
     format: two ? '2hg' : 'ffa', teams: two ? teamsOf(eventId).teams.map(t => ({ key: t.key, ids: t.ids, name: t.name })) : null,
@@ -820,12 +821,29 @@ function confirmProposal(podId) {
   clearProposal(podId);
 }
 
+// Lo que se guarda del bracket de un mazo (con las dos reglas, para poder cambiar de reglas sin recalcular)
+const brSlim = br => ({ n: br.n, rules: br.rules || 'new', unknown: !!br.unknown, error: br.error || null, maybeOne: br.maybeOne, reasons: br.reasons, gc: br.gc, fast: br.fast || [], mld: br.mld, et: br.et, combos: br.combos, tutors: br.tutors, source: br.source });
+// Al cambiar las reglas de brackets de un torneo: cada mazo guardado toma el bracket de las reglas nuevas (los guardados antes de esto, al recalcular)
+function rebracket(eventId) {
+  const ev = getEvent(eventId); if (!ev) return { n: 0, stale: 0 };
+  const rules = require('./bracket').rulesOf(ev);
+  let n = 0, stale = 0;
+  for (const p of db.prepare('SELECT id, deck_detail FROM cmd_players WHERE event_id = ? AND deck_detail IS NOT NULL').all(eventId)) {
+    let d; try { d = JSON.parse(p.deck_detail); } catch (e) { continue; }
+    if (!d || !d.bracket) continue;
+    const b = d.bracket.both && d.bracket.both[rules];
+    if (!b) { if ((d.bracket.rules || 'new') !== rules) stale++; continue; }
+    d.bracket = { ...b, both: d.bracket.both };
+    db.prepare('UPDATE cmd_players SET deck_detail = ?, deck_bracket = ? WHERE id = ?').run(JSON.stringify(d), b.n, p.id); n++;
+  }
+  return { n, stale };
+}
 // Guarda el mazo validado: valor para el presupuesto (según reglas del evento), lista y desglose
 function setDeckValue(eventId, playerId, result, listText) {
   const ev = getEvent(eventId);
   const { budgetValue } = require('./deckvalue');
   const counted = budgetValue(result, { exCommander: !!ev.budget_ex_commander });
-  const br = result.bracket || null;
+  const BK = require('./bracket'), br = BK.pick(result.bracket || null, BK.rulesOf(ev));
   // Cartas prohibidas en este torneo (lista de la tienda y las propias del torneo) y, si se pide, victoria o derrota alternativa
   if (result.legality) {
     const B = require('./bans'), extra = [];
@@ -837,7 +855,7 @@ function setDeckValue(eventId, playerId, result, listText) {
   }
   const detail = { total: result.total, counted, cards: result.cards, commander: result.commander, missing: result.missing, noPrice: result.noPrice,
     legality: result.legality || null, altWin: result.altWin || [],
-    bracket: br ? { n: br.n, unknown: !!br.unknown, error: br.error || null, maybeOne: br.maybeOne, reasons: br.reasons, gc: br.gc, mld: br.mld, et: br.et, combos: br.combos, tutors: br.tutors, source: br.source } : null,
+    bracket: br ? { ...brSlim(br), both: result.bracket && result.bracket.both ? { new: brSlim(result.bracket.both.new), old: brSlim(result.bracket.both.old) } : null } : null,
     commanderHow: result.commanderHow || null, commanderSure: result.commanderSure !== false, notes: result.notes || [],
     lines: result.lines.map(l => ({ q: l.qty, n: l.name, s: l.set, u: l.unit, t: l.total, c: l.commander ? 1 : 0 })), at: result.at };
   db.prepare(`UPDATE cmd_players SET deck_value_cents = ?, deck_value_at = datetime('now'), deck = COALESCE(?, deck), deck_list = ?, deck_detail = ?, deck_bracket = ?, deck_legal = ?
@@ -886,6 +904,7 @@ function duplicateEvent(eventId, withPlayers) {
     // Reglamento, contador y premios también (el dado del desempate se vuelve a tirar en el torneo nuevo)
     db.prepare(`UPDATE cmd_events SET ruleset = ?, time_mode = ?, combo_lap = ?, combo_seat = ?, combo_label = ?, life_start = ?, extra_turns = ?, turn_warn = ?, life_auto = ?, rewards = ?, bans = ? WHERE id = ?`)
       .run(ev.ruleset || 'jupiter', ev.time_mode ?? null, ev.combo_lap ?? 5, ev.combo_seat ?? null, ev.combo_label ?? null, ev.life_start ?? 40, ev.extra_turns ?? 5, ev.turn_warn ?? 5, ev.life_auto ?? 0, ev.rewards ?? null, ev.bans ?? null, id);
+    db.prepare('UPDATE cmd_events SET bracket_rules = ? WHERE id = ?').run(ev.bracket_rules ?? null, id);
     if (withPlayers) {
       db.prepare(`INSERT INTO cmd_players (event_id, name, username, user_key, deck, person_key)
         SELECT ?, name, username, user_key, deck, person_key FROM cmd_players WHERE event_id = ? AND dropped_round IS NULL`).run(id, eventId);
@@ -1093,7 +1112,7 @@ function dropAbsent(eventId) {
   return r.changes;
 }
 
-module.exports = {
+module.exports = { rebracket,
   isD6, rollD6, d6Info,
   tvEvents,
   checkinCode, setCheckin, checkinStats, dropAbsent,

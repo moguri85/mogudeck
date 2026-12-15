@@ -2760,3 +2760,13 @@ body.swup { --blue: #1f5fbf; --green: #23833a; --red: #b8322b; --yellow: #c98b0c
 .banfs .if-noshop, .banfs.noshop .if-shop { display: none; }
 .banfs.noshop .if-noshop { display: block; }
 .banfs label > span.if-shop, .banfs.noshop label > span.if-noshop { display: inline; }
+
+/* Valor del mazo: elegir reglas de brackets (fuera de un torneo) */
+.vb-rules { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 8px; border-radius: 999px; background: #0000000f; }
+.vb-rules button { border: 0; background: none; font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; cursor: pointer; color: inherit; min-height: 36px; }
+.vb-rules button.on { background: #fff; box-shadow: 0 1px 3px #0002; font-weight: 600; }
+.vb-rules button:focus-visible { outline: 3px solid #f4770088; outline-offset: 1px; }
+.brrules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; }
+.brrules label { display: flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 600; margin: 0; text-align: left; }
+.brrules select { margin: 0; max-width: 100%; }
+.brrules select { width: auto; }

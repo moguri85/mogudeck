@@ -6,6 +6,9 @@
   const out = document.getElementById('vres');
   const eur = v => (v == null ? '—' : v.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }));
   let lastJob = null, lastResult = null, event = null;
+  // Reglas de brackets: en un torneo, las suyas; fuera, las que elijas (por defecto, las de la tienda)
+  let bRules = (() => { try { return localStorage.getItem('mt_vm_brules') || cfg.bracketRules || 'new'; } catch (e) { return cfg.bracketRules || 'new'; } })();
+  const bk = r => (r && r.bracket && r.bracket.both && r.bracket.both[bRules]) || (r && r.bracket) || null;
 
   try { const saved = store.get('mt_deck'); if (saved && !ta.value) ta.value = saved; } catch (e) { /* nada */ }
 
@@ -66,7 +69,7 @@
     if (!me) return `<div class="vsave">${whoami(event.roster, '', 'vm-roster', 'Soy yo')}<small class="muted">Para guardar el valor en tu ficha de «${esc(event.name)}».</small></div>`;
     const c = counted(lastResult);
     const over = event.budget && Math.round(c * 100) > event.budget;
-    const br = lastResult.bracket ? lastResult.bracket.n : null;
+    const br = bk(lastResult) ? bk(lastResult).n : null;
     const overBr = event.bracketMax && br && br > Math.max(event.bracketMax, 2);
     const rules = ['sin tierras básicas', event.exCommander ? 'sin el comandante' : ''].filter(Boolean).join(' y ');
     return `<div class="vsave"><span>Para <b>${esc(event.name)}</b> cuenta <b>${eur(c)}</b>${rules ? ` (${rules})` : ''}${lastResult.cards !== 100 ? ` · <span class="warn">${lastResult.cards} cartas, deberían ser 100</span>` : ''}</span>
@@ -78,7 +81,8 @@
   }
 
   const bLabel = n => (n === 2 ? '1-2' : String(n));
-  const BRN = { 2: 'Exhibition / Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
+  const BRNS = { new: { 2: 'Exhibition / Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' }, old: { 2: 'Exhibition / Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' } };
+  const RTXT = { new: 'brackets nuevos de diciembre de 2026', old: 'brackets antiguos de octubre de 2025' };
   // Baneos del torneo (lista de la tienda y los del propio torneo) y victoria alternativa
   const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s*\/\/?\s*/)[0].replace(/\s+/g, ' ').trim();
   function banProblems(r) {
@@ -103,13 +107,17 @@
 
   // Bracket estimado con sus motivos
   function bracketNote(r) {
-    const b = r.bracket;
+    const b = bk(r);
     if (!b) return '';
+    const BRN = BRNS[b.rules || bRules] || BRNS.new;
+    // Fuera de un torneo se puede mirar con las dos reglas; dentro, manda la del torneo
+    const sw = r.bracket.both && !event ? `<div class="vb-rules" role="group" aria-label="Reglas de brackets">${['new', 'old'].map(k => `<button type="button" data-brules="${k}" class="${bRules === k ? 'on' : ''}" aria-pressed="${bRules === k}">${k === 'new' ? 'Nuevos · dic. 2026' : 'Antiguos · oct. 2025'}</button>`).join('')}</div>`
+      : event ? `<p class="small muted">Este torneo usa los ${RTXT[bRules] || RTXT.new}.</p>` : '';
     if (b.unknown) return `<div class="vbracket"><div class="vb-n"><span>Bracket</span><b>?</b></div><div>No se ha podido calcular ahora mismo${b.error ? ` (${esc(b.error)})` : ''}. Vuelve a calcular en un rato.</div></div>`;
-    const why = b.reasons.length ? b.reasons.map(x => `<li>${esc(x.why)}${x.info ? '' : ` → ${x.to}`}</li>`).join('') : '<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y sin cadenas de turnos extra.</li>';
+    const why = b.reasons.length ? b.reasons.map(x => `<li>${esc(x.why)}${x.info ? '' : ` → ${x.to}`}</li>`).join('') : `<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y ${b.rules === 'old' ? 'sin cadenas de turnos extra' : 'como mucho un turno extra'}.</li>`;
     return `<div class="vbracket b${b.n}"><div class="vb-n"><span>Bracket</span><b>${bLabel(b.n)}</b><small>${BRN[b.n] || ''}</small></div>
-      <div><ul>${why}</ul>${b.gc && b.gc.length ? `<p><b>Game Changers (${b.gc.length}):</b> ${b.gc.map(n => esc(n) + ((b.fast || []).includes(n) ? ' <small>(maná rápido)</small>' : '')).join(', ')}</p>` : ''}
-      <small class="muted">Estimación automática con los brackets de diciembre de 2026 (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). El 1 depende del tema del mazo.</small></div></div>`;
+      <div>${sw}<ul>${why}</ul>${b.gc && b.gc.length ? `<p><b>Game Changers (${b.gc.length}):</b> ${b.gc.map(n => esc(n) + ((b.fast || []).includes(n) ? ' <small>(maná rápido)</small>' : '')).join(', ')}</p>` : ''}
+      <small class="muted">Estimación automática con los ${RTXT[b.rules || bRules] || RTXT.new} (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). ${b.rules === 'old' ? 'El 1 y el 5 dependen de la intención del mazo.' : 'El 1 depende del tema del mazo.'}</small></div></div>`;
   }
 
   // Cómo se ha sabido cuál es el comandante, y avisos de la lista
@@ -217,6 +225,7 @@
   }
 
   function bind() {
+    for (const b of document.querySelectorAll('[data-brules]')) b.onclick = () => { bRules = b.dataset.brules; try { localStorage.setItem('mt_vm_brules', bRules); } catch (e) { /* sin almacenamiento */ } render(); };
     for (const [id, k, key] of [['vm-nobasic', 'basic', 'mt_vm_nobasic'], ['vm-nocmd', 'cmd', 'mt_vm_nocmd']]) {
       const el = document.getElementById(id);
       if (el) el.onchange = () => { opt[k] = el.checked; store.set(key, el.checked ? '1' : '0'); refreshTotals(); };
@@ -247,7 +256,7 @@
       const r = lastResult;
       try {
         const j = await post('/cuenta/mazos', { id: currentDeckId || '', name: document.getElementById('md-name').value, commander: r.commander || '', list: ta.value,
-          value: Math.round(r.total * 100), bracket: r.bracket && r.bracket.n ? r.bracket.n : '', legal: r.legality ? (r.legality.ok ? 1 : 0) : '' });
+          value: Math.round(r.total * 100), bracket: bk(r) && bk(r).n ? bk(r).n : '', legal: r.legality ? (r.legality.ok ? 1 : 0) : '' });
         currentDeckId = j.id; ms.textContent = 'Guardar cambios';
         m.innerHTML = `Guardado en <a href="${B}/cuenta">Mi cuenta</a> ✔`;
       } catch (e) { m.textContent = e.message; }
@@ -269,6 +278,7 @@
   if (cfg.event) {
     fetch(`${B}/commander/${cfg.event}/estado.json`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(s => {
       if (!s) return;
+      if (s.bracketRules) bRules = s.bracketRules;
       event = { name: s.name, status: s.status, roster: s.roster, budget: s.budget, bracketMax: s.bracketMax, legalCheck: s.legalCheck, exCommander: s.budgetExCommander, locked: s.deckLocked, bans: s.bans || null };
       if (s.budget || s.bracketMax) {
         const head = document.querySelector('.vhead');

@@ -8,7 +8,7 @@ const notify = require('../notify');
 const deckvalue = require('../deckvalue');
 const people = require('../people');
 const I = require('../identity');
-const { setting, log, feature } = require('../db');
+const { setting, setSetting, log, feature } = require('../db');
 const { html, raw, json, fmtDate, money, toCents, adminPage, absUrl, head } = require('../views/html');
 
 const r = express.Router();
@@ -117,8 +117,11 @@ function eventForm(ev, action) {
       <span class="small muted">Las tierras básicas no cuentan nunca (en cualquier idioma).</span>
       <label class="check-inline"><input type="checkbox" name="budget_ex_commander" value="1" ${ev.budget_ex_commander ? 'checked' : ''}> No cuenta el comandante</label>
       <label class="check-inline"><input type="checkbox" name="budget_lock" value="1" ${ev.budget_lock ?? 1 ? 'checked' : ''}> El mazo queda cerrado al empezar el torneo</label></div>
-    <label>Bracket máximo<select name="bracket_max">${sel(ev.bracket_max || '', [['', 'Sin límite'], ['2', '1-2 · Exhibition / Battlecruiser'], ['3', '3 · Clash'], ['4', '4 · High-Power']])}</select>
+    ${(() => { const BK = require('../bracket'), rr = BK.rulesOf(ev), N = BK.names(rr); return html`
+    <label>Bracket máximo<select name="bracket_max">${sel(ev.bracket_max || '', [['', 'Sin límite'], ['2', `1-2 · ${N[1][0]} / ${N[2][0]}`], ['3', `3 · ${N[3][0]}`], ['4', `4 · ${N[4][0]}`]])}</select>
       <small class="muted">Se estima al validar cada mazo (Game Changers, destrucción masiva de tierras, turnos extra y combos de dos cartas).</small></label>
+    <label>Reglas de brackets<select name="bracket_rules">${sel(ev.bracket_rules || '', [['', `Las de la tienda (ahora: ${BK.defaultRules() === 'old' ? 'antiguos' : 'nuevos'})`], ['new', BK.RULES.new], ['old', BK.RULES.old]])}</select>
+      <small class="muted">Los nombres cambian: el 3 es Upgraded en los antiguos y Clash en los nuevos; el 4 nuevo (High-Power) es más estricto que el 4 antiguo (Optimized).</small></label>`; })()}
     <label class="check-inline"><input type="checkbox" name="legal_check" value="1" ${ev.legal_check ? 'checked' : ''}> Exigir mazo legal: 100 cartas, una copia de cada, sin prohibidas y dentro de los colores del comandante</label>
     <label>Rondas previstas (se pueden jugar menos; nunca más de las que da el suizo)<input type="number" name="rounds_planned" min="1" max="6" value="${ev.rounds_planned || 4}"></label>
     <label>Minutos por ronda<input type="number" name="round_minutes" min="10" max="240" value="${ev.round_minutes || 75}"></label>
@@ -219,19 +222,37 @@ function saveLife(id, b) {
 const ptsN = (v, d) => (v === '' || v == null || !Number.isFinite(Number(v)) ? d : Math.min(Math.max(Math.round(Number(v)), 0), 20));
 
 // Bracket estimado de un mazo, con los motivos
-const BR_NAMES = { 2: 'Battlecruiser (o Exhibition)', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
+const BR_NAMES = { new: { 2: 'Battlecruiser (o Exhibition)', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' }, old: { 2: 'Core (o Exhibition)', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' } };
 function bracketBox(b, max) {
   if (b.unknown || b.n == null) return html`<section class="panel brbox"><div class="brn"><span>Bracket estimado</span><b>?</b></div><div><p>No se pudo calcular${b.error ? ` (${b.error})` : ''}. Guarda la lista otra vez o usa «Recalcular todos los mazos».</p></div></section>`;
   const over = max && b.n > Math.max(max, 2);
-  return html`<section class="panel brbox ${over ? 'over' : ''}"><div class="brn"><span>Bracket estimado</span><b>${b.n === 2 ? '1-2' : b.n}</b><small>${BR_NAMES[b.n] || ''}</small></div>
-    <div><ul>${b.reasons.length ? b.reasons.map(r => html`<li>${r.why}${r.info ? '' : ` → bracket ${r.to}`}</li>`) : html`<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y como mucho un turno extra.</li>`}</ul>
+  return html`<section class="panel brbox ${over ? 'over' : ''}"><div class="brn"><span>Bracket estimado</span><b>${b.n === 2 ? '1-2' : b.n}</b><small>${BR_NAMES[b.rules === 'old' ? 'old' : 'new'][b.n] || ''}</small></div>
+    <div><ul>${b.reasons.length ? b.reasons.map(r => html`<li>${r.why}${r.info ? '' : ` → bracket ${r.to}`}</li>`) : html`<li>Sin Game Changers, sin destrucción masiva de tierras, sin combos de dos cartas y ${b.rules === 'old' ? 'sin cadenas de turnos extra' : 'como mucho un turno extra'}.</li>`}</ul>
       ${b.gc && b.gc.length ? html`<p class="small"><b>Game Changers:</b> ${b.gc.map(n => (b.fast || []).includes(n) ? `${n} (maná rápido)` : n).join(', ')}</p>` : ''}
       ${b.tutors && b.tutors.length ? html`<p class="small muted">Tutores: ${b.tutors.join(', ')}</p>` : ''}
       ${over ? html`<p class="warn">Por encima del bracket máximo del torneo (${max === 2 ? '1-2' : max}).</p>` : ''}
-      <p class="small muted">Estimación automática con los brackets de diciembre de 2026 (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). El 1 depende del tema del mazo y no se deduce solo.</p></div></section>`;
+      <p class="small muted">Estimación automática con los ${b.rules === 'old' ? 'brackets antiguos de octubre de 2025' : 'brackets nuevos de diciembre de 2026'} (lista oficial de Game Changers${b.source && b.source.includes('spellbook') ? ' y combos de Commander Spellbook' : ''}). ${b.rules === 'old' ? 'El 1 y el 5 dependen de la intención del mazo y no se deducen solos.' : 'El 1 depende del tema del mazo y no se deduce solo.'}</p></div></section>`;
 }
 
 // ---------- Lista ----------
+// Reglas de brackets de un torneo ('' = las de la tienda). Si cambian las que se aplican, los mazos guardados se reajustan
+function saveBracketRules(id, b) {
+  if (b.bracket_rules === undefined) return '';
+  const BK = require('../bracket'), before = BK.rulesOf(C.getEvent(id));
+  const v = ['new', 'old'].includes(b.bracket_rules) ? b.bracket_rules : null;
+  db.prepare('UPDATE cmd_events SET bracket_rules = ? WHERE id = ?').run(v, id);
+  if (BK.rulesOf(C.getEvent(id)) === before) return '';
+  const r = C.rebracket(id);
+  return r.stale ? ` · ${r.stale} mazo${r.stale === 1 ? '' : 's'} validado${r.stale === 1 ? '' : 's'} antes del cambio: usa «Recalcular todos los mazos» para ponerles el bracket con las reglas nuevas` : r.n ? ` · bracket de ${r.n} mazo${r.n === 1 ? '' : 's'} actualizado` : '';
+}
+r.post('/brackets', (req, res) => {
+  const v = req.body.rules === 'old' ? 'old' : 'new';
+  setSetting('bracket_rules', v);
+  // Los torneos sin reglas propias siguen a la tienda: sus mazos se reajustan
+  let stale = 0;
+  for (const e of db.prepare("SELECT id FROM cmd_events WHERE status != 'finished' AND (bracket_rules IS NULL OR bracket_rules = '')").all()) stale += C.rebracket(e.id).stale;
+  back(res, '/admin/commander', `Brackets por defecto: ${v === 'old' ? 'antiguos (octubre de 2025)' : 'nuevos (diciembre de 2026)'}${stale ? ` · ${stale} mazos validados antes: recalcúlalos en su torneo` : ''}`);
+});
 r.get('/', (req, res) => {
   const events = db.prepare('SELECT * FROM cmd_events ORDER BY COALESCE(start_date, created_at) DESC').all();
   const label = { setup: 'Preparando', running: 'En curso', finished: 'Terminado' };
@@ -244,6 +265,10 @@ r.get('/', (req, res) => {
       </div>
       <span><a class="btn ghost" href="/admin/commander/baneos">Baneos</a> <a class="btn" href="/admin/commander/nuevo">+ Nuevo torneo</a></span>
     </div>
+    ${(() => { const BK = require('../bracket'), cur = BK.defaultRules(); return html`<form method="post" action="/admin/commander/brackets" class="brrules">
+      <label>Brackets por defecto <select name="rules" onchange="this.form.submit()">${['new', 'old'].map(k => html`<option value="${k}" ${cur === k ? 'selected' : ''}>${BK.RULES[k]}</option>`)}</select></label>
+      <noscript><button class="btn small">Guardar</button></noscript>
+      <small class="muted">Para el análisis de mazos fuera de un torneo y para los torneos que no fijan las suyas.</small></form>`; })()}
     ${events.length ? html`<div class="evlist">${events.map(e => html`
       <div class="evrow" data-st="${e.status}">
         <a class="evmain" href="/admin/commander/${e.id}"><b>${e.name}</b><small>${fmtDate(e.start_date)} · ${players.get(e.id).c} jugadores${e.format === '2hg' ? ' · Dos Cabezas' : ''}</small></a>
@@ -358,6 +383,7 @@ r.post('/', (req, res) => {
   saveLife(id, req.body);
   require('../rewards').save(id, req.body);
   if (req.body.ban_form) require('../bans').save(id, req.body);
+  saveBracketRules(id, req.body);
   back(res, `/admin/commander/${id}`, 'Evento creado');
 });
 
@@ -678,9 +704,10 @@ r.post('/:id/ajustes', (req, res) => {
   saveLife(ev.id, req.body);
   require('../rewards').save(ev.id, req.body);
   if (req.body.ban_form) require('../bans').save(ev.id, req.body);
+  const brMsg = saveBracketRules(ev.id, req.body);
   const up = C.promoteWaitlist(ev.id);
   if (up.length) notifyPromoted(req, C.getEvent(ev.id), up);
-  back(res, T.withUndo(req.query.volver === 'lista' ? '/admin/commander' : base(ev), ver), 'Guardado');
+  back(res, T.withUndo(req.query.volver === 'lista' ? '/admin/commander' : base(ev), ver), `Guardado${brMsg || ''}`);
 });
 
 r.post('/:id/jugadores', (req, res) => {
