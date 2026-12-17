@@ -407,7 +407,10 @@
     return ms >= 0 ? { t: mmss(ms + 999), over: false } : { t: `+${mmss(-ms)}`, over: true };
   }
   // Filas: arriba de izquierda a derecha y abajo de derecha a izquierda
-  const topNOf = n => (rot && n >= 3 ? Math.floor(n / 2) : 0);
+  // Pantalla más alta que ancha tal como se pinta (en vertical sin girar a apaisado)
+  const tall = () => { const w = window.innerWidth, h = window.innerHeight, turn = turnPref && h > w && !!st; return (turn ? w : h) > (turn ? h : w); };
+  // Con 2 jugadores en vertical, la pantalla se parte en dos mitades (arriba y abajo), cada uno con la suya
+  const topNOf = n => (n === 2 && tall() ? 1 : rot && n >= 3 ? Math.floor(n / 2) : 0);
   const ring = () => ordered(); // la fila de abajo se pinta al revés, así que la lista ya va en el sentido de las agujas del reloj
   function nextPid() {
     if (TWO()) { const cur = st.players.find(q => q.id === st.turn.pid); const o = st.players.filter(q => !q.out && cur && q.team !== cur.team).sort((a, b) => a.seat - b.seat)[0]; return o ? o.id : null; }
@@ -992,8 +995,11 @@
     if (st && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
   }
   let resT = [];
+  let wasTall = null;
   function resized() {
     sizeVars();
+    // Con 2 jugadores, al pasar de vertical a apaisado (o al revés) cambia el reparto de la pantalla
+    if (st && st.players.length === 2 && wasTall !== null && tall() !== wasTall) render();
     resT.forEach(clearTimeout); resT = [80, 250, 500, 900, 1500].map(ms => setTimeout(sizeVars, ms));
   }
   window.addEventListener('resize', resized);
@@ -1387,6 +1393,7 @@
     if (!st && CAS) { root.innerHTML = setupView(); bindSetup(); return; }
     if (!st) { root.innerHTML = `<div class="lf-pick"><p>Cargando la mesa ${pod.table}…</p>${err ? `<p class="lf-note">${esc(err)}</p>` : ''}<a class="lf-back" href="${B}/commander/${id}">← Volver al torneo</a></div>`; return; }
     const n = st.players.length;
+    wasTall = tall();
     const topN = topNOf(n);
     const ps = ordered();
     const top = ps.slice(0, topN), bot = ps.slice(topN);
@@ -1408,7 +1415,7 @@
       ${!mine() ? whoView() : ''}
       ${err ? `<div class="lf-err" role="alert">${esc(err)}</div>` : ''}
       ${arrange ? '<div class="lf-arrtip">Toca un jugador y luego el sitio donde lo quieres. Solo cambia en este aparato.</div>' : ''}
-      <div class="lf-grid ${strip ? 'has-mid' : ''}">${strip ? '' : centerPass(rotd) + centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, true))).join('')}</div>` : ''}${mid ? `<div class="lf-mid">${mid}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
+      <div class="lf-grid ${strip ? 'has-mid' : ''}">${strip ? '' : centerPass(rotd) + centerUndo()}${top.length ? `<div class="lf-r top">${top.map(p => panel(p, st.players.indexOf(p), rotd(p, rot))).join('')}</div>` : ''}${mid ? `<div class="lf-mid">${mid}</div>` : ''}<div class="lf-r">${(topN ? bot.slice().reverse() : bot).map(p => panel(p, st.players.indexOf(p), rotd(p, false))).join('')}</div></div>
       ${arrange ? '' : endView()}${BETA && st.paused ? `<div class="lf-pausebox" role="status"><b>En pausa</b><span>El tiempo de turno no corre.${info.timerEnd ? ' El reloj de ronda de la tienda sigue.' : ''}</span>${mine() ? '<button class="jbtn big" data-pause="0">Reanudar</button>' : ''}</div>` : ''}${sheet ? sheetView() : ''}${qcmd ? qcmdView() : ''}${pmenu ? pmenuView() : ''}${kp ? kpView() : ''}${fx ? fxSheetView() : ''}${summary ? summaryView() : ''}${endSheet ? endSheetView() : ''}${rating ? ratingView() : ''}${artSheet ? artSheetView() : ''}${hist ? histView() : ''}${turnSheet ? turnSheetView() : ''}${exSheet ? exSheetView() : ''}${survey ? surveyView() : ''}${roomInfo ? roomView() : ''}${league ? leagueView() : ''}${dice ? diceView() : ''}${asking ? askView() : ''}${tb ? tbView() : ''}${d6intro && d6c() ? d6introView() : ''}</div>`;
     bind();
     animate();

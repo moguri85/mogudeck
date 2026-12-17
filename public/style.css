@@ -2512,9 +2512,11 @@ body.lifep #life:not(.turn) .lf { position: fixed; top: 0; left: 0; } /* fijo ar
   .lf-qc .lf-qadd { min-height: 46px; } .lf-qc .lf-qadd b { font-size: 24px; } .lf-qt { padding: 6px; gap: 4px; } .lf-qc h3 { margin-top: 8px; }
   .lf-pmi { grid-template-columns: repeat(3, 1fr); } .lf-pmi button { min-height: 54px; padding: 8px 12px; } .lf-pm .lf-sh-in > .jbtn { min-height: 44px; }
 }
-/* Con 2 jugadores el botón del centro cae justo bajo las vidas: las casillas de comandante van a un lado */
-.lf.n2 .lf-life { position: relative; } .lf.n2 .lf-cg { position: absolute; right: 4%; top: 50%; transform: translateY(-50%); }
-.lf.n2 .lf-r > .lf-p:first-child .lf-cg { right: auto; left: 4%; }
+/* Con 2 jugadores el botón del centro cae junto a las vidas: las casillas de comandante van a una esquina de cada panel
+   (arriba a la derecha, vista desde su jugador), lejos del centro de la mesa */
+.lf.n2 .lf-life { position: relative; } .lf.n2 .lf-cg { position: absolute; right: 10px; top: 8px; transform: none; }
+/* Lado a lado (apaisado): siempre en la esquina de fuera, la que no da al centro (también si el panel está girado) */
+.lf.n2 .lf-r > .lf-p:first-child:not(:only-child):not(.rot) .lf-cg, .lf.n2 .lf-r > .lf-p:last-child:not(:only-child).rot .lf-cg { right: auto; left: 10px; }
 
 /* ===================== Contador de Star Wars: Unlimited ===================== */
 body.lifep #swu { position: fixed; inset: 0; }
