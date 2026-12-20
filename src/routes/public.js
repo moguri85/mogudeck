@@ -1087,7 +1087,9 @@ r.get('/tv.json', (req, res) => {
   // Comunidad en la TV: revanchas, «Se busca» y momentos
   const K = require('../community');
   const R = require('../rivals');
-  const bnt = feature('bounties') ? K.bounties() : [];
+  // «Se busca» fuera de la TV de momento (aún no está maduro): sin carteles, etiquetas ni celebraciones. En la web sigue igual
+  const TV_BOUNTIES = false;
+  const bnt = TV_BOUNTIES && feature('bounties') ? K.bounties() : [];
   const wanted = new Map(bnt.filter(b => b.status === 'active').map(b => [b.person_key, b]));
   const idx = people.nameIndex();
   for (const t of liveOut) {
