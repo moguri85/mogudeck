@@ -84,6 +84,7 @@ app.get('/healthz', (req, res) => {
 });
 app.use('/admin', require('./routes/admin'));
 app.use('/', require('./routes/cuenta'));
+app.use('/', require('./routes/emparejamientos').pub);
 app.use('/', require('./routes/comunidad').router);
 app.use('/', require('./routes/casual'));
 app.use('/', require('./routes/public'));

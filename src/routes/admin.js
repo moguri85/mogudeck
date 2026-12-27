@@ -68,6 +68,7 @@ r.use('/', require('./riftbound-admin'));
 r.use('/', require('./magic-admin'));
 r.use('/', require('./auditoria-admin'));
 r.use('/', require('./sorteo-admin'));
+r.use('/', require('./emparejamientos').admin);
 r.use('/', require('./bandeja-admin'));
 r.use('/', require('./papelera-admin'));
 

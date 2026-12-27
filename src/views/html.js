@@ -111,6 +111,7 @@ const NAV = [
     ['/admin/qr', 'QR y mesas', 'staff'],
     ['/admin/premios', 'Premios y rondas', 'staff', 'prizes'],
     ['/admin/sorteo', 'Sorteos', 'staff'],
+    ['/admin/emparejamientos', 'Emparejamientos sueltos', 'staff'],
   ] },
   { g: 'Jugadores', items: [
     ['/admin/jugadores', 'Jugadores y cuentas', 'staff', null, ['/admin/cuentas', '/admin/vincular']],
