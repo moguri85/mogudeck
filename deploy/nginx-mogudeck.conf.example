@@ -6,7 +6,6 @@ server {
     server_name mogudeck.es www.mogudeck.es;
 
     location = / { return 302 /jupiter/; }          # de momento solo hay una tienda
-    location = /emparejamientos { return 302 /jupiter/emparejamientos; }   # emparejamientos sueltos (Pokémon y demás)
     location = /jupiter { return 301 /jupiter/; }
     location ^~ /jupiter/ {
         proxy_pass http://127.0.0.1:3100/;          # la barra final quita el prefijo /jupiter
