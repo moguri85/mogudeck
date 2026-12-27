@@ -40,8 +40,13 @@ admin.get('/emparejamientos', (req, res) => {
       <form method="post" action="/admin/emparejamientos" class="aform">
         <label>Torneo<input name="title" maxlength="80" value="${b.title || ''}" placeholder="Pokémon · Liga del domingo"></label>
         <label>Ronda<input name="round" type="number" min="0" max="99" value="${b.round || 1}"></label>
-        <label class="full">Emparejamientos <small class="muted">(una mesa por línea: «Ana vs Bea», «3. Ana - Bea»; un nombre solo es BYE)</small>
-          <textarea name="pairs" rows="14" spellcheck="false" placeholder="1. Ana García vs Bea López&#10;2. Cris Pérez vs Dani Ruiz&#10;Eva Sanz">${toText(b.tables)}</textarea></label>
+        <div class="full emp-ed" id="emp-ed" hidden><b>Mesas</b> <small class="muted">(escribe los dos nicks; si dejas el segundo vacío, es BYE)</small>
+          <ol id="emp-rows"></ol>
+          <button type="button" class="btn ghost" id="emp-add">+ Añadir mesa</button></div>
+        <details class="full" id="emp-txt"><summary>O escríbelo como texto</summary>
+          <label>Una mesa por línea: «Ana vs Bea», «3. Ana - Bea»; un nombre solo es BYE
+          <textarea name="pairs" rows="12" spellcheck="false" placeholder="1. Ana vs Bea&#10;2. Cris vs Dani&#10;Eva">${toText(b.tables)}</textarea></label></details>
+        <script src="/static/emparejamientos-admin.js"></script>
         <label class="full">Nota para los jugadores <small class="muted">(opcional)</small><input name="note" maxlength="200" value="${b.note || ''}" placeholder="Ronda de 50 minutos. Empieza a las 12:30"></label>
         <div class="full"><button class="btn" name="do" value="save">Publicar</button> <button class="btn ghost" name="do" value="hide">Ocultar (vaciar)</button></div>
       </form>
