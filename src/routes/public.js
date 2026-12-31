@@ -642,8 +642,8 @@ function signupBox(req, ev) {
     ${ok ? html`<div class="aflash ok" role="status">${ok}</div>` : ''}${err ? html`<div class="aflash err" role="alert">${err}</div>` : ''}
     <div class="sb-main">
       <div class="sb-info"><h2>${active ? (me.waitlist ? 'Estás en la lista de espera' : 'Estás apuntado') : full ? 'Plazas completas' : 'Inscripción abierta'}</h2>
-        <p>${places}${ev.price_cents != null ? html` · ${money(ev.price_cents)} (se paga en la tienda)` : ''}</p>
-        ${active && !me.waitlist && ev.price_cents != null ? html`<p>${me.paid ? html`<span class="stchip st-paid">Pagado</span>` : html`<span class="stchip st-unpaid">Pago pendiente</span> Paga en la tienda antes de la ronda 1.`}</p>` : ''}
+        <p>${places}${ev.price_cents != null ? html` · ${money(ev.price_cents)}` : ''}</p>
+        ${active && !me.waitlist && ev.price_cents != null ? html`<p>${me.paid ? html`<span class="stchip st-paid">Pagado</span>` : html`<span class="stchip st-unpaid">Pago pendiente</span> Si ya has pagado en la web de Júpiter, no tienes que hacer nada: lo comprobamos y se actualizará aquí. Si no, puedes pagar en la tienda.`}</p>` : ''}
         ${active && !me.waitlist ? deckLine(ev, me, acc) : ''}
         ${active && C.is2hg(ev) ? (() => { const m = C.mateId(me.id); const mp = m && C.players(ev.id).find(x => x.id === m);
           return html`<p class="sb-mate">${mp ? html`Tu pareja: <b>${C.pubName(mp)}</b>` : me.mate_wish ? html`Has dicho que vienes con <b>${me.mate_wish}</b>: os juntamos cuando se apunte (o lo hace la tienda).` : 'Vienes sin pareja: la organización intentará conseguirte una.'}</p>`; })() : ''}

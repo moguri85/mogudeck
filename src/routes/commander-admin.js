@@ -263,7 +263,7 @@ r.get('/', (req, res) => {
       <div class="stfilter" role="group" aria-label="Mostrar por estado">
         ${[['setup', 'Preparando'], ['running', 'En curso'], ['finished', 'Terminados']].map(([k, l]) => html`<button type="button" class="stpill on" data-st="${k}" aria-pressed="true">${l} <span>${count(k)}</span></button>`)}
       </div>
-      <span><a class="btn ghost" href="/admin/commander/baneos">Baneos</a> <a class="btn" href="/admin/commander/nuevo">+ Nuevo torneo</a></span>
+      <span><a class="btn ghost" href="/admin/commander/pagos-web">Pagos web</a> <a class="btn ghost" href="/admin/commander/baneos">Baneos</a> <a class="btn" href="/admin/commander/nuevo">+ Nuevo torneo</a></span>
     </div>
     ${(() => { const BK = require('../bracket'), cur = BK.defaultRules(); return html`<form method="post" action="/admin/commander/brackets" class="brrules">
       <label>Brackets por defecto <select name="rules" onchange="this.form.submit()">${['new', 'old'].map(k => html`<option value="${k}" ${cur === k ? 'selected' : ''}>${BK.RULES[k]}</option>`)}</select></label>
@@ -335,6 +335,28 @@ r.get('/baneos/cartas.json', (req, res) => {
     }
   } catch (e) { /* sin base de cartas todavía */ }
   res.json({ items: out });
+});
+// Pagos hechos en la web de la tienda (llegan por correo): lo leído y a quién se ha asignado
+r.get('/pagos-web', (req, res) => {
+  const J = require('../jupay'), IB = require('../inbox'), s = J.status(), list = J.all();
+  const state = p => (p.state === 'done' ? html`<span class="ok">Pagado: ${p.pl_name || ''}</span>` : p.state === 'ignored' ? 'Descartado'
+    : p.event_id ? html`<span class="warn">Sin asignar</span> <small>${p.why || ''}</small>` : html`<span class="muted">Sin torneo de Commander en MoguDeck</span>`);
+  send(res, adminPage(req, 'Pagos de la web de Júpiter', html`<section class="panel"><h2>Pagos de la web de Júpiter</h2>
+    <p class="muted">Se leen los correos «Inscripción completada» que llegan al buzón de la web y se marca como pagado al jugador del torneo de Commander. Los de otros juegos solo aparecen aquí.</p>
+    ${!IB.enabled() ? html`<p class="warn">El buzón de la web no está configurado.</p>` : ''}${s.error ? html`<p class="warn">No se ha podido leer el correo: ${s.error}</p>` : ''}
+    <form method="post" action="/admin/commander/pagos-web/leer"><button class="btn small ghost">Leer el correo ahora</button></form>
+    ${list.length ? html`<div class="tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Evento</th><th>Jugador</th><th>Pagado</th><th>Estado</th></tr></thead><tbody>
+      ${list.map(p => html`<tr><td class="nowrap">${p.day.split('-').reverse().join('/')}</td><td>${p.event_id ? html`<a href="/admin/commander/${p.event_id}#pagos">${p.ev_name || p.title}</a>` : p.title}</td><td>${p.name}</td><td>${money(p.cents)}</td><td>${state(p)}</td></tr>`)}</tbody></table></div>`
+      : html`<p>Aún no ha llegado ningún pago.</p>`}</section>`));
+});
+r.post('/pagos-web/leer', async (req, res) => {
+  const J = require('../jupay'), n = await J.sync(), e = J.status().error;
+  back(res, '/admin/commander/pagos-web', e ? 'No se ha podido leer el correo' : `Leído: ${n} ${n === 1 ? 'pago nuevo' : 'pagos nuevos'}`, !!e);
+});
+r.post('/:id/pago-web/:jid', (req, res) => {
+  const ev = loadEv(req, res); if (!ev) return;
+  const msg = require('../jupay').assign(Number(req.params.jid), ev.id, String(req.body.player || ''));
+  back(res, base(ev) + '#pagos', msg || 'Elige un jugador', !msg);
 });
 r.get('/baneos', (req, res) => {
   const B = require('../bans'), g = B.generic();
@@ -527,6 +549,7 @@ r.get('/:id', (req, res) => {
   const maxR = C.maxSwissRounds(ev.id);
   const budget = C.budgetCheck(ev.id);
   const pay = C.paymentStats(ev.id);
+  const webPays = pay ? require('../jupay').openFor(ev.id) : [];
   const waiting = C.waitlisted(ev.id);
   const canPair = ev.status !== 'finished' && complete && !finalExists && active.length >= (two ? 4 : 3);
   const canNext = canPair && swissDone < limit;
@@ -550,7 +573,11 @@ r.get('/:id', (req, res) => {
         <div class="${pay.unpaid.length ? 'warnstat' : ''}"><b>${money(pay.pending)}</b><span>pendiente (${pay.unpaid.length} sin pagar)</span></div>` : ''}
       ${ev.max_players ? html`<div><b>${active.length}/${ev.max_players}</b><span>plazas${waiting.length ? ` · ${waiting.length} en espera` : ''}</span></div>` : ''}
     </div>
-    ${pay && ev.status !== 'finished' && (swissDone === 0 || pay.unpaid.length) ? html`<section class="panel paypanel ${pay.unpaid.length ? 'warnp' : 'okp'}" id="pagos"><h2>Pagos · ${money(pay.price)} por jugador</h2>
+    ${pay && ev.status !== 'finished' && (swissDone === 0 || pay.unpaid.length || webPays.length) ? html`<section class="panel paypanel ${pay.unpaid.length ? 'warnp' : 'okp'}" id="pagos"><h2>Pagos · ${money(pay.price)} por jugador</h2>
+      ${webPays.length ? html`<p><b>Pagados en la web de Júpiter sin asignar</b> <small class="muted">(elige de quién es cada uno)</small></p>
+        <div class="paylist">${webPays.map(w => html`<div class="payrow" id="webpay-${w.id}"><span>${w.name} · ${money(w.cents)}<br><small class="muted">${[w.email, w.why].filter(Boolean).join(' · ')}</small></span>
+          <form method="post" action="${base(ev)}/pago-web/${w.id}" class="paybtns"><select name="player" required aria-label="Jugador"><option value="">Elige…</option>
+            ${pay.unpaid.map(p => html`<option value="${p.id}">${p.name}</option>`)}<option value="new">+ Añadirlo al torneo</option><option value="ignore">Descartar aviso</option></select><button class="btn small">Asignar</button></form></div>`)}</div>` : ''}
       ${pay.unpaid.length ? html`<p>${pay.unpaid.length === 1 ? 'Falta 1 jugador por pagar' : `Faltan ${pay.unpaid.length} jugadores por pagar`}${swissDone === 0 ? ': antes de emparejar la ronda 1 te avisará.' : '.'}</p>
         <div class="paylist">${pay.unpaid.map(p => html`<div class="payrow"><span>${p.name}${p.signed_via === 'web' ? html` <small class="pill" title="Se apuntó desde la web con su cuenta">web</small>` : ''}</span>
           <form method="post" action="${base(ev)}/jugadores/${p.id}/pago" class="paybtns"><input type="hidden" name="paid" value="1">
@@ -648,7 +675,7 @@ r.get('/:id', (req, res) => {
           <details class="pmenu"><summary title="Editar, móvil y mazo">⋯</summary><div>
             <form method="post" action="${base(ev)}/jugadores/${p.id}/datos" class="stack"><label>Nombre<input name="name" value="${p.name}" maxlength="80" required></label>
               <label>Nick / usuario<input name="username" value="${p.username || ''}" maxlength="40" placeholder="Opcional"></label>
-              ${ev.price_cents != null ? html`<label>Pago<select name="pay"><option value="no" ${!p.paid ? 'selected' : ''}>Sin pagar</option>${['efectivo', 'tarjeta', 'bizum', 'otro'].map(m => html`<option value="${m}" ${p.paid && (p.paid_method || 'otro') === m ? 'selected' : ''}>Pagado · ${m}</option>`)}</select></label>` : ''}
+              ${ev.price_cents != null ? html`<label>Pago<select name="pay"><option value="no" ${!p.paid ? 'selected' : ''}>Sin pagar</option>${['efectivo', 'tarjeta', 'bizum', 'web', 'otro'].map(m => html`<option value="${m}" ${p.paid && (p.paid_method || 'otro') === m ? 'selected' : ''}>Pagado · ${m}</option>`)}</select></label>` : ''}
               <button class="btn small">Guardar</button></form>
             ${p.claim_hash ? html`<form method="post" action="${base(ev)}/jugadores/${p.id}/liberar"><button class="link">Liberar móvil</button><small class="muted">Usado desde un móvil (${localAt(p.claim_at)}). El siguiente que lo use se queda con él.</small></form>`
     : html`<small class="muted">Ningún móvil lo ha usado aún.</small>`}
@@ -917,7 +944,7 @@ r.post('/:id/jugadores/:pid/datos', (req, res) => {
 r.post('/:id/jugadores/:pid/pago', (req, res) => {
   const ev = loadEv(req, res); if (!ev) return;
   const on = req.body.paid === '1';
-  const method = ['efectivo', 'tarjeta', 'bizum', 'otro'].includes(req.body.method) ? req.body.method : null;
+  const method = ['efectivo', 'tarjeta', 'bizum', 'web', 'otro'].includes(req.body.method) ? req.body.method : null;
   C.setPaid(ev.id, Number(req.params.pid), on, method, req.user && req.user.username);
   const p = db.prepare('SELECT name FROM cmd_players WHERE id = ?').get(Number(req.params.pid));
   back(res, base(ev) + '#pagos', p ? `${p.name}: ${on ? `pagado${method ? ' (' + method + ')' : ''}` : 'sin pagar'}` : 'Hecho');

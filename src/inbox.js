@@ -193,4 +193,4 @@ function unread() {
   }
   return unreadCache.n;
 }
-module.exports = { _xmlOf: xmlOf, dmarcSummary, sweepDmarc, recover, enabled, list, get, remove, unread, cfg, afterReply };
+module.exports = { withBox, _xmlOf: xmlOf, dmarcSummary, sweepDmarc, recover, enabled, list, get, remove, unread, cfg, afterReply };
