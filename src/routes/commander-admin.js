@@ -581,7 +581,7 @@ r.get('/:id', (req, res) => {
       ${pay.unpaid.length ? html`<p>${pay.unpaid.length === 1 ? 'Falta 1 jugador por pagar' : `Faltan ${pay.unpaid.length} jugadores por pagar`}${swissDone === 0 ? ': antes de emparejar la ronda 1 te avisará.' : '.'}</p>
         <div class="paylist">${pay.unpaid.map(p => html`<div class="payrow"><span>${p.name}${p.signed_via === 'web' ? html` <small class="pill" title="Se apuntó desde la web con su cuenta">web</small>` : ''}</span>
           <form method="post" action="${base(ev)}/jugadores/${p.id}/pago" class="paybtns"><input type="hidden" name="paid" value="1">
-            <button class="btn small" name="method" value="efectivo">Efectivo</button><button class="btn small ghost" name="method" value="tarjeta">Tarjeta</button><button class="btn small ghost" name="method" value="bizum">Bizum</button></form></div>`)}</div>`
+            <button class="btn small ghost" name="method" value="efectivo">Efectivo</button><button class="btn small ghost" name="method" value="tarjeta">Tarjeta</button><button class="btn small ghost" name="method" value="bizum">Bizum</button></form></div>`)}</div>`
       : html`<p class="ok">Todos los jugadores han pagado.</p>`}
       ${Object.keys(pay.byMethod).length ? html`<p class="small muted">Cobrado: ${Object.entries(pay.byMethod).map(([k, v]) => `${v} ${k}`).join(' · ')}</p>` : ''}
     </section>` : ''}
